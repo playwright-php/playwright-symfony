@@ -112,6 +112,10 @@ abstract class PlaywrightTestCase extends WebTestCase
     protected static ?BrowserRegistry $sharedBrowser = null;
     protected static ?PlaywrightKernelClient $playwrightClient = null;
     private static ?self $hookReceiver = null;
+    /** The configuration named by playwright.test_browser, null when the kernel names none */
+    private static ?PlaywrightConfig $testBrowserConfig = null;
+    /** @var list<BrowserSessionInterface> sessions opened during the current test, for its failure artifacts */
+    private static array $artifactSessions = [];
     private static bool $shutdownRegistered = false;
 
     protected function setUp(): void
@@ -122,6 +126,7 @@ abstract class PlaywrightTestCase extends WebTestCase
 
     protected function tearDown(): void
     {
+        $this->captureFailureArtifacts();
         $this->restoreExceptionHandlers();
         self::$playwrightClient = null;
         self::$hookReceiver = null;
@@ -139,6 +144,7 @@ abstract class PlaywrightTestCase extends WebTestCase
         }
         self::$playwrightClient = null;
         self::$hookReceiver = null;
+        self::$artifactSessions = [];
 
         parent::tearDownAfterClass();
     }
@@ -164,8 +170,69 @@ abstract class PlaywrightTestCase extends WebTestCase
     protected static function createPlaywrightClient(): PlaywrightKernelClient
     {
         $browser = self::getSharedBrowser();
+        $session = $browser->createSession();
+        self::startArtifacts($session);
 
-        return self::createKernelClient($browser->createSession());
+        return self::createKernelClient($session);
+    }
+
+    /**
+     * With playwright.test_browser set, starts the trace its tracing options ask for and keeps
+     * the session for captureFailureArtifacts().
+     */
+    private static function startArtifacts(BrowserSessionInterface $session): void
+    {
+        $config = self::$testBrowserConfig;
+        if (null === $config) {
+            return;
+        }
+
+        self::$artifactSessions[] = $session;
+
+        if ($config->tracingEnabled) {
+            $session->getContext()?->tracing()->start([
+                'screenshots' => $config->traceScreenshots,
+                'snapshots' => $config->traceSnapshots,
+            ]);
+        }
+    }
+
+    /**
+     * Keeps a screenshot in screenshot_dir and the trace in tracing.dir when the test failed, and
+     * drops the trace otherwise, as Playwright Test does with "only-on-failure" and
+     * "retain-on-failure". Runs before the sessions close; a capture error never hides the
+     * test result.
+     */
+    private function captureFailureArtifacts(): void
+    {
+        $config = self::$testBrowserConfig;
+        $sessions = self::$artifactSessions;
+        self::$artifactSessions = [];
+
+        if (null === $config || [] === $sessions) {
+            return;
+        }
+
+        $failed = $this->status()->isFailure() || $this->status()->isError();
+        $name = preg_replace('/[^A-Za-z0-9._-]+/', '_', static::class.'_'.$this->nameWithDataSet()) ?? 'test';
+        // a trace without its own directory goes next to the screenshots
+        $traceDir = $config->traceDir ?? $config->getScreenshotDirectory();
+
+        foreach ($sessions as $index => $session) {
+            $file = $name.(0 === $index ? '' : '-'.$index);
+
+            try {
+                if ($failed && null !== $config->screenshotDir) {
+                    $session->getPage()?->screenshot($config->screenshotDir.'/'.$file.'.png');
+                }
+
+                if ($config->tracingEnabled) {
+                    $session->getContext()?->tracing()->stop($failed ? ['path' => $traceDir.'/'.$file.'.zip'] : []);
+                }
+            } catch (\Throwable) {
+                // a session closed by the test, or a browser gone: nothing left to capture
+            }
+        }
     }
 
     /**
@@ -197,7 +264,7 @@ abstract class PlaywrightTestCase extends WebTestCase
      */
     private static function getSharedBrowser(): BrowserRegistry
     {
-        $config = self::resolveBrowserConfig();
+        $config = self::$testBrowserConfig = self::resolveBrowserConfig();
         $requestedBrowser = null === $config ? BrowserRegistry::fromEnvironment() : BrowserRegistry::fromConfig($config);
         if (null !== self::$sharedBrowser && !self::$sharedBrowser->equals($requestedBrowser)) {
             self::stopSharedBrowser();

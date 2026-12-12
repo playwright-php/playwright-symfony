@@ -30,6 +30,7 @@ Before 1.0, breaking changes are released in minor versions.
 - Cookies read from the jar return their decoded value from `getValue()`, as BrowserKit does; `getRawValue()` keeps the encoded form (#52).
 - Multipart parsing keeps the trailing newlines of file and field values (#71).
 - `PlaywrightTestCase` can apply the `playwright.browsers` configuration, through `test_browser`; a class whose kernel names another test browser gets its own browser instead of reusing the running one (#77).
+- With `test_browser`, `PlaywrightTestCase` keeps a screenshot in `screenshot_dir` and the trace in `tracing.dir` of a failed test, and records videos in `videos_dir`; a passing test keeps no screenshot and drops its trace (#80).
 
 ## [0.12.0] - 2026-11-06
 
