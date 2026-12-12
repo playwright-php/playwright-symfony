@@ -18,7 +18,9 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 
 require dirname(__DIR__, 3).'/vendor/autoload.php';
 
-$kernel = new TestKernel('test', false);
+/** @var class-string<TestKernel> $kernelClass */
+$kernelClass = getenv('KERNEL_CLASS') ?: TestKernel::class;
+$kernel = new $kernelClass('test', false);
 $application = new Application($kernel);
 
 $application->run();
