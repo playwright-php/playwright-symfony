@@ -14,6 +14,7 @@ Before 1.0, breaking changes are released in minor versions.
 - Relaunch a browser that crashed: `BrowserRegistry::createSession()` starts a new browser once when the current one fails to open a context while no session is open (#68).
 - `visit()` accepts an absolute URL, so a test can start on any of the `intercepted_hosts`. A URL on another host throws an `InvalidArgumentException` (#72).
 - Configure remote browser connections with the per-browser `ws_endpoint` option or the `PLAYWRIGHT_WS_ENDPOINT` / `PW_WS_ENDPOINT` environment variables (#69).
+- Add the `test_browser` option: the name of a `browsers` entry that `PlaywrightTestCase` launches, with the `PLAYWRIGHT_*` environment variables on top. Without it, the test case reads the environment variables only, as before. `BrowserRegistry::fromConfig()` and an optional `PlaywrightConfig` constructor argument carry the configuration (#77).
 
 ### Changed
 
@@ -28,7 +29,7 @@ Before 1.0, breaking changes are released in minor versions.
 - `restart()` clears the cookies of the browser context (#52).
 - Cookies read from the jar return their decoded value from `getValue()`, as BrowserKit does; `getRawValue()` keeps the encoded form (#52).
 - Multipart parsing keeps the trailing newlines of file and field values (#71).
-- `PlaywrightTestCase` launches its browser with the `playwright.browsers.<default_browser>` configuration of the kernel under test, with the `PLAYWRIGHT_*` environment variables on top; a class whose kernel configures another browser gets its own. `BrowserRegistry::fromConfig()` and an optional `PlaywrightConfig` constructor argument carry the configuration (#77).
+- `PlaywrightTestCase` can apply the `playwright.browsers` configuration, through `test_browser`; a class whose kernel names another test browser gets its own browser instead of reusing the running one (#77).
 
 ## [0.12.0] - 2026-11-06
 

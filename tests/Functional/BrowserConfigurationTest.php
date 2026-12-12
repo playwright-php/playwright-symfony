@@ -16,17 +16,17 @@ namespace Playwright\Symfony\Tests\Functional;
 
 use Playwright\Symfony\Client\BrowserRegistry;
 use Playwright\Symfony\Test\PlaywrightTestCase;
-use Playwright\Symfony\Tests\Fixtures\App\ConfiguredBrowserKernel;
+use Playwright\Symfony\Tests\Fixtures\App\TestBrowserKernel;
 use Symfony\Component\HttpKernel\KernelInterface;
 
 /**
- * The browser of PlaywrightTestCase is launched with the playwright.browsers configuration (#77).
+ * The browser of PlaywrightTestCase is launched with the browsers entry named by playwright.test_browser (#77).
  */
 final class BrowserConfigurationTest extends PlaywrightTestCase
 {
     protected static function createKernel(array $options = []): KernelInterface
     {
-        return new ConfiguredBrowserKernel('test', false);
+        return new TestBrowserKernel('test', false);
     }
 
     public function testConfiguredLaunchArgumentsReachTheBrowser(): void
@@ -37,6 +37,6 @@ final class BrowserConfigurationTest extends PlaywrightTestCase
 
         $page = $this->visit('/hello');
 
-        self::assertSame(ConfiguredBrowserKernel::USER_AGENT, $page->evaluate('() => navigator.userAgent'));
+        self::assertSame(TestBrowserKernel::USER_AGENT, $page->evaluate('() => navigator.userAgent'));
     }
 }

@@ -54,6 +54,41 @@ final class ConfigurationTest extends TestCase
         $this->assertNull($defaultBrowser['ws_endpoint']);
     }
 
+    public function testTestBrowserDefaultsToNull(): void
+    {
+        $config = $this->processor->processConfiguration($this->configuration, []);
+
+        $this->assertNull($config['test_browser']);
+    }
+
+    public function testTestBrowserAcceptsAConfiguredBrowser(): void
+    {
+        $config = $this->processor->processConfiguration($this->configuration, [[
+            'browsers' => ['firefox_debug' => ['type' => 'firefox']],
+            'test_browser' => 'firefox_debug',
+        ]]);
+
+        $this->assertSame('firefox_debug', $config['test_browser']);
+    }
+
+    public function testTestBrowserAcceptsTheDefaultBrowserEntry(): void
+    {
+        $config = $this->processor->processConfiguration($this->configuration, [['test_browser' => 'default']]);
+
+        $this->assertSame('default', $config['test_browser']);
+    }
+
+    public function testTestBrowserRejectsAnUnknownBrowser(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('The "playwright.test_browser" option names the browser "missing", which is not configured under "playwright.browsers". Configured browsers: "default".');
+
+        $this->processor->processConfiguration($this->configuration, [[
+            'browsers' => ['default' => []],
+            'test_browser' => 'missing',
+        ]]);
+    }
+
     public function testCustomConfiguration(): void
     {
         $inputConfig = [

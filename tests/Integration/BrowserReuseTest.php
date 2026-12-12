@@ -22,7 +22,8 @@ use Playwright\Browser\BrowserInterface;
 use Playwright\Page\PageInterface;
 use Playwright\Symfony\Client\BrowserRegistry;
 use Playwright\Symfony\Test\PlaywrightTestCase;
-use Playwright\Symfony\Tests\Fixtures\App\ConfiguredBrowserKernel;
+use Playwright\Symfony\Tests\Fixtures\App\BrowserConfigKernel;
+use Playwright\Symfony\Tests\Fixtures\App\TestBrowserKernel;
 use Playwright\Symfony\Tests\Fixtures\Tests\TestablePlaywrightTestCase;
 use Symfony\Component\HttpKernel\KernelInterface;
 
@@ -89,11 +90,28 @@ final class BrowserReuseTest extends TestCase
             $seen[] = $userAgent($test);
         }));
 
-        self::assertNotSame(ConfiguredBrowserKernel::USER_AGENT, $seen[0]);
-        self::assertSame(ConfiguredBrowserKernel::USER_AGENT, $seen[1]);
+        self::assertNotSame(TestBrowserKernel::USER_AGENT, $seen[0]);
+        self::assertSame(TestBrowserKernel::USER_AGENT, $seen[1]);
         self::assertSame($seen[0], $seen[2]);
         self::assertNotSame($default, $configured, 'A kernel configuring another browser should not reuse the running one');
         self::assertNotSame($configured, $defaultAgain);
+    }
+
+    public function testBrowserConfigWithoutTestBrowserKeepsTheEnvironmentBrowser(): void
+    {
+        $userAgent = static fn (ReusedBrowserTestCase $test): mixed => $test->open('/hello')->evaluate('() => navigator.userAgent');
+        $seen = [];
+
+        $default = self::browserOf($this->runClass(static function (ReusedBrowserTestCase $test) use ($userAgent, &$seen): void {
+            $seen[] = $userAgent($test);
+        }));
+        $unnamed = self::browserOf($this->runClass(static function (ReusedBrowserTestCase $test) use ($userAgent, &$seen): void {
+            $seen[] = $userAgent($test);
+        }, BrowserConfigTestCase::class));
+
+        self::assertNotSame(BrowserConfigKernel::USER_AGENT, $seen[1], 'Without test_browser, the browsers configuration should not reach the test case');
+        self::assertSame($seen[0], $seen[1]);
+        self::assertSame($default, $unnamed, 'Without test_browser, the browser of the previous class should be reused');
     }
 
     public function testBrowserStopsAfterEachClassWhenReuseIsOff(): void
@@ -335,6 +353,14 @@ final class ConfiguredBrowserTestCase extends ReusedBrowserTestCase
 {
     protected static function createKernel(array $options = []): KernelInterface
     {
-        return new ConfiguredBrowserKernel('test', false);
+        return new TestBrowserKernel('test', false);
+    }
+}
+
+final class BrowserConfigTestCase extends ReusedBrowserTestCase
+{
+    protected static function createKernel(array $options = []): KernelInterface
+    {
+        return new BrowserConfigKernel('test', false);
     }
 }

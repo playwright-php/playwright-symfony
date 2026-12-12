@@ -57,6 +57,12 @@ environment variable is set, `PlaywrightTestCase` falls back to `http://localhos
 Path to the Node.js executable running the Playwright server. When `null`, the executable is
 auto-detected. Can be overridden per browser.
 
+### `test_browser`
+
+**Type**: `string|null` | **Default**: `null`
+
+Name of a `browsers` entry that `PlaywrightTestCase` launches, with the environment variables below on top; when `null`, the test case reads the environment variables only.
+
 ### `browsers`
 
 **Type**: `array`

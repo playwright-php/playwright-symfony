@@ -45,8 +45,8 @@ use Psr\Log\NullLogger;
  * - Launch the browser from a PlaywrightConfig, with environment variables (including PLAYWRIGHT_*) on top
  *
  * Usage:
- * - Typically instantiated via BrowserRegistry::fromConfig() in PlaywrightTestCase, with the
- *   configuration of the bundle's default browser
+ * - Typically instantiated in PlaywrightTestCase via BrowserRegistry::fromEnvironment(), or via
+ *   BrowserRegistry::fromConfig() with the browser named by the bundle's test_browser option
  * - Browser instance is shared across the tests of the PHP process, or of a class with PLAYWRIGHT_REUSE_BROWSER=false
  * - Sessions are closed between tests to ensure test isolation
  *

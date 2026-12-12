@@ -17,23 +17,16 @@ namespace Playwright\Symfony\Tests\Fixtures\App;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
 /**
- * The test application with launch arguments on its default browser.
- *
- * Its container is cached under its own class name, next to the TestKernel one, so the
- * bootstrap of the browser suites clears both.
+ * The BrowserConfigKernel application with its default browser named as test_browser.
  */
-final class ConfiguredBrowserKernel extends TestKernel
+final class TestBrowserKernel extends BrowserConfigKernel
 {
-    public const USER_AGENT = 'PlaywrightSymfonyConfiguredBrowser';
-
     protected function configureContainer(ContainerConfigurator $container): void
     {
         parent::configureContainer($container);
 
         $container->extension('playwright', [
-            'browsers' => [
-                'default' => ['args' => ['--user-agent='.self::USER_AGENT]],
-            ],
+            'test_browser' => 'default',
         ]);
     }
 }
