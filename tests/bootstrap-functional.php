@@ -12,15 +12,18 @@ declare(strict_types=1);
  * file that was distributed with this source code.
  */
 
+/*
+ * PHPUnit bootstrap of the browser suites: clears the fixture app cache and
+ * installs its importmap vendor assets, which the UX pages load in the browser.
+ *
+ *     vendor/bin/phpunit --bootstrap=tests/bootstrap-functional.php --testsuite=functional
+ */
+
 use Symfony\Component\Process\PhpSubprocess;
-use Symfony\Component\Process\Process;
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
 $projectDir = dirname(__DIR__);
-$output = static function (string $type, string $buffer): void {
-    fwrite(Process::ERR === $type ? STDERR : STDOUT, $buffer);
-};
 
 foreach ([
     ['cache:clear', '--no-warmup'],
@@ -33,16 +36,9 @@ foreach ([
     ], $projectDir);
     $process->setTimeout(null);
 
-    if (0 !== $exitCode = $process->run($output)) {
-        exit($exitCode);
+    if (0 !== $process->run()) {
+        fwrite(STDERR, $process->getOutput().$process->getErrorOutput());
+
+        exit($process->getExitCode() ?? 1);
     }
 }
-
-$phpunit = new PhpSubprocess([
-    $projectDir.'/vendor/bin/phpunit',
-    '--testsuite=functional',
-    ...array_slice($argv, 1),
-], $projectDir);
-$phpunit->setTimeout(null);
-
-exit($phpunit->run($output));

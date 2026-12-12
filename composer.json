@@ -75,7 +75,7 @@
             "@test-integration",
             "@test-functional"
         ],
-        "test-functional": "@php tests/run-functional.php",
+        "test-functional": "vendor/bin/phpunit --bootstrap=tests/bootstrap-functional.php --testsuite=functional",
         "test-integration": "vendor/bin/phpunit --testsuite=integration",
         "test-unit": "vendor/bin/phpunit --testsuite=unit"
     }
