@@ -45,13 +45,56 @@ jobs:
       # coverage: false
 
   e2e:
-    uses: playwright-php/.github/.github/workflows/E2E.yml@main
-    with:
-      # php-low: '8.2'
-      # php-high: '8.6'
-      # php-extensions: ''
-      # node-version: '24'
-      # The tests drive Chromium only, and ubuntu-latest ships every library it needs.
-      playwright-install-args: 'chromium --verbose'
-      phpunit-args: '--bootstrap=tests/bootstrap-functional.php --testsuite=functional,integration'
-      # coverage: false
+    name: E2E (PHP ${{ matrix.php }} ${{ matrix.dependencies }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - php: '8.2'
+            dependencies: lowest
+            symfony: '6.4.*'
+          - php: '8.6'
+            dependencies: highest
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: composer
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      # Flex must be active before Composer resolves transitive Symfony components.
+      - name: Enable Symfony Flex
+        if: matrix.symfony
+        run: |
+          composer config --global allow-plugins.symfony/flex true
+          composer global require 'symfony/flex:^2' --no-interaction --no-progress
+
+      - uses: ramsey/composer-install@v4
+        env:
+          SYMFONY_REQUIRE: ${{ matrix.symfony }}
+        with:
+          dependency-versions: ${{ matrix.dependencies }}
+          composer-options: --prefer-dist
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ hashFiles('vendor/playwright-php/playwright/bin/package.json') }}
+
+      - name: Install Chromium
+        timeout-minutes: 15
+        run: |
+          for attempt in 1 2 3; do
+            echo "Installing Chromium (attempt $attempt of 3)"
+            if timeout 300 php vendor/bin/playwright-install chromium --verbose; then exit 0; fi
+          done
+          exit 1
+
+      - name: Run browser suites
+        run: vendor/bin/phpunit --bootstrap=tests/bootstrap-functional.php --testsuite=functional,integration --no-coverage
