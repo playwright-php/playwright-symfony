@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Playwright\Symfony\Test;
 
+use Playwright\Configuration\PlaywrightConfig;
 use Playwright\Page\PageInterface;
 use Playwright\Symfony\Client\BrowserRegistry;
 use Playwright\Symfony\Client\BrowserSessionInterface;
@@ -63,7 +64,8 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  *
  * Configuration:
  * - Reads from bundle parameters: playwright.intercepted_hosts, playwright.base_url
- * - Reads from environment: PLAYWRIGHT_BROWSER, PLAYWRIGHT_HEADLESS, PLAYWRIGHT_REUSE_BROWSER
+ * - Launches the browser from the bundle's playwright.browsers.<default_browser> configuration
+ * - Reads from environment, on top of it: PLAYWRIGHT_BROWSER, PLAYWRIGHT_HEADLESS, PLAYWRIGHT_REUSE_BROWSER
  * - Can configure via kernel container parameters
  *
  * Common methods:
@@ -189,9 +191,13 @@ abstract class PlaywrightTestCase extends WebTestCase
         return false !== filter_var($reuse, \FILTER_VALIDATE_BOOL, \FILTER_NULL_ON_FAILURE);
     }
 
+    /**
+     * The registry follows the kernel under test: a class whose kernel configures another browser
+     * stops the shared one and starts its own.
+     */
     private static function getSharedBrowser(): BrowserRegistry
     {
-        $requestedBrowser = BrowserRegistry::fromEnvironment();
+        $requestedBrowser = BrowserRegistry::fromConfig(self::resolveBrowserConfig());
         if (null !== self::$sharedBrowser && !self::$sharedBrowser->equals($requestedBrowser)) {
             self::stopSharedBrowser();
         }
@@ -469,6 +475,21 @@ abstract class PlaywrightTestCase extends WebTestCase
         $param = self::getContainerParam('playwright.debug_logging');
 
         return null !== $param && (bool) $param;
+    }
+
+    /**
+     * The configuration of the bundle's default browser, or the library defaults when the kernel
+     * does not enable the bundle.
+     */
+    private static function resolveBrowserConfig(): PlaywrightConfig
+    {
+        if (null === self::$kernel) {
+            static::bootKernel();
+        }
+
+        $config = self::getContainerService('playwright.browser_config');
+
+        return $config instanceof PlaywrightConfig ? $config : new PlaywrightConfig();
     }
 
     private static function resolveBaseUrl(): string

@@ -16,11 +16,13 @@ namespace Playwright\Symfony\Client;
 
 use Playwright\Browser\BrowserContextInterface;
 use Playwright\Browser\BrowserInterface;
+use Playwright\Browser\BrowserType;
 use Playwright\Configuration\PlaywrightConfig;
 use Playwright\Exception\PlaywrightExceptionInterface;
 use Playwright\Page\PageInterface;
 use Playwright\PlaywrightClient;
 use Playwright\PlaywrightFactory;
+use Psr\Log\NullLogger;
 
 /**
  * Manages a shared Playwright browser and the isolated sessions created from it.
@@ -40,10 +42,11 @@ use Playwright\PlaywrightFactory;
  * - Create and manage browser contexts and pages
  * - Close contexts between tests for isolation while reusing the browser instance
  * - Set up routing callbacks for request interception via setupRouting()
- * - Read browser configuration from environment variables (including PLAYWRIGHT_*)
+ * - Launch the browser from a PlaywrightConfig, with environment variables (including PLAYWRIGHT_*) on top
  *
  * Usage:
- * - Typically instantiated via BrowserRegistry::fromEnvironment() in PlaywrightTestCase
+ * - Typically instantiated via BrowserRegistry::fromConfig() in PlaywrightTestCase, with the
+ *   configuration of the bundle's default browser
  * - Browser instance is shared across the tests of the PHP process, or of a class with PLAYWRIGHT_REUSE_BROWSER=false
  * - Sessions are closed between tests to ensure test isolation
  *
@@ -60,7 +63,15 @@ class BrowserRegistry implements BrowserSessionInterface
     private array $sessions = [];
 
     /**
+     * The configuration the browser is launched with: $config, overridden by the other arguments.
+     */
+    private readonly PlaywrightConfig $config;
+
+    /**
      * Configures the browser process shared by sessions created from this registry.
+     *
+     * $config supplies every launch and transport setting. The browser type, headless mode, and
+     * the "channel", "wsEndpoint", "slowMo" and "args" launch options take precedence over it.
      *
      * @param array<string, mixed> $launchOptions
      */
@@ -68,7 +79,9 @@ class BrowserRegistry implements BrowserSessionInterface
         private readonly string $browserType = 'chromium',
         private readonly bool $headless = true,
         private readonly array $launchOptions = [],
+        ?PlaywrightConfig $config = null,
     ) {
+        $this->config = $this->resolveConfig($config ?? new PlaywrightConfig());
     }
 
     /**
@@ -90,7 +103,8 @@ class BrowserRegistry implements BrowserSessionInterface
     {
         return $this->browserType === $other->browserType
             && $this->headless === $other->headless
-            && $this->launchOptions === $other->launchOptions;
+            && $this->launchOptions === $other->launchOptions
+            && $this->config->toArray() === $other->config->toArray();
     }
 
     /**
@@ -197,14 +211,24 @@ class BrowserRegistry implements BrowserSessionInterface
      */
     public static function fromEnvironment(): self
     {
+        return self::fromConfig(new PlaywrightConfig());
+    }
+
+    /**
+     * Creates a registry from a configuration, with the browser, headless, channel, and endpoint
+     * environment settings on top of it.
+     */
+    public static function fromConfig(PlaywrightConfig $config): self
+    {
         /** @var string|null $env */
         $env = $_ENV['PLAYWRIGHT_BROWSER'] ?? $_SERVER['PLAYWRIGHT_BROWSER'] ?? getenv('PLAYWRIGHT_BROWSER');
         $browserType = strtolower((string) $env);
         if (!in_array($browserType, ['chromium', 'firefox', 'webkit'], true)) {
-            $browserType = 'chromium';
+            $browserType = $config->browser->value;
         }
 
-        $headless = 'false' !== ($_ENV['PLAYWRIGHT_HEADLESS'] ?? $_SERVER['PLAYWRIGHT_HEADLESS'] ?? getenv('PLAYWRIGHT_HEADLESS'));
+        $headlessEnv = $_ENV['PLAYWRIGHT_HEADLESS'] ?? $_SERVER['PLAYWRIGHT_HEADLESS'] ?? getenv('PLAYWRIGHT_HEADLESS');
+        $headless = is_string($headlessEnv) && '' !== $headlessEnv ? 'false' !== $headlessEnv : $config->headless;
         $channel = $_ENV['PLAYWRIGHT_CHANNEL'] ?? $_SERVER['PLAYWRIGHT_CHANNEL'] ?? (getenv('PLAYWRIGHT_CHANNEL') ?: null)
             ?? $_ENV['PW_CHANNEL'] ?? $_SERVER['PW_CHANNEL'] ?? getenv('PW_CHANNEL');
         $launchOptions = is_string($channel) && '' !== $channel ? ['channel' => $channel] : [];
@@ -217,7 +241,7 @@ class BrowserRegistry implements BrowserSessionInterface
             $launchOptions['wsEndpoint'] = trim($wsEndpoint);
         }
 
-        return new self($browserType, $headless, $launchOptions);
+        return new self($browserType, $headless, $launchOptions, $config);
     }
 
     /**
@@ -226,38 +250,59 @@ class BrowserRegistry implements BrowserSessionInterface
      */
     private function launchBrowser(): BrowserInterface
     {
-        // with an endpoint, launch() connects to that browser and still applies slowMo and the timeout
-        $wsEndpoint = $this->launchOptions['wsEndpoint'] ?? null;
-        $this->client = PlaywrightFactory::create(new PlaywrightConfig(
-            wsEndpoint: is_string($wsEndpoint) && '' !== $wsEndpoint ? $wsEndpoint : null,
-        ));
+        // the client applies the configuration to the browser builder; with an endpoint, launch()
+        // connects to that browser and still applies slowMo and the timeout
+        $this->client = PlaywrightFactory::create($this->config, $this->config->logger ?? new NullLogger());
 
-        $builder = match ($this->browserType) {
-            'firefox' => $this->client->firefox(),
-            'webkit' => $this->client->webkit(),
+        $builder = match ($this->config->browser) {
+            BrowserType::FIREFOX => $this->client->firefox(),
+            BrowserType::WEBKIT => $this->client->webkit(),
             default => $this->client->chromium(),
         };
 
-        $builder->withHeadless($this->headless);
-        $channel = $this->launchOptions['channel'] ?? null;
+        return $builder->launch();
+    }
 
-        if ('chromium' === $this->browserType && is_string($channel) && '' !== $channel) {
-            $builder->withChannel($channel);
+    /**
+     * Applies the explicit browser type, headless mode and launch options over the given configuration.
+     */
+    private function resolveConfig(PlaywrightConfig $base): PlaywrightConfig
+    {
+        $browser = BrowserType::tryFrom($this->browserType) ?? BrowserType::CHROMIUM;
+
+        $channel = $this->launchOptions['channel'] ?? null;
+        $channel = is_string($channel) && '' !== $channel ? $channel : $base->channel;
+        // a channel names a Chromium distribution
+        if (BrowserType::CHROMIUM !== $browser) {
+            $channel = null;
         }
 
         $slowMo = $this->launchOptions['slowMo'] ?? null;
-
-        if (is_numeric($slowMo)) {
-            $builder->withSlowMo((int) $slowMo);
-        }
-
         $args = $this->launchOptions['args'] ?? null;
+        $wsEndpoint = $this->launchOptions['wsEndpoint'] ?? null;
 
-        if (is_array($args) && [] !== $args) {
-            $builder->withArgs(array_values(array_filter($args, 'is_string')));
-        }
-
-        return $builder->launch();
+        return new PlaywrightConfig(
+            nodePath: $base->nodePath,
+            minNodeVersion: $base->minNodeVersion,
+            browser: $browser,
+            channel: $channel,
+            headless: $this->headless,
+            timeoutMs: $base->timeoutMs,
+            slowMoMs: is_numeric($slowMo) ? (int) $slowMo : $base->slowMoMs,
+            args: is_array($args) && [] !== $args ? array_values(array_filter($args, 'is_string')) : $base->args,
+            env: $base->env,
+            downloadsDir: $base->downloadsDir,
+            videosDir: $base->videosDir,
+            screenshotDir: $base->screenshotDir,
+            tracingEnabled: $base->tracingEnabled,
+            traceDir: $base->traceDir,
+            traceScreenshots: $base->traceScreenshots,
+            traceSnapshots: $base->traceSnapshots,
+            proxy: $base->proxy,
+            logger: $base->logger,
+            executablePath: $base->executablePath,
+            wsEndpoint: is_string($wsEndpoint) && '' !== $wsEndpoint ? $wsEndpoint : $base->wsEndpoint,
+        );
     }
 
     /**

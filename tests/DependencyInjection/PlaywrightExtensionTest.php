@@ -134,6 +134,26 @@ class PlaywrightExtensionTest extends TestCase
         $this->assertSame('playwright.browser.default', (string) $container->getAlias('playwright.browser'));
     }
 
+    public function testExposesTheDefaultBrowserConfigurationPublicly(): void
+    {
+        $container = new ContainerBuilder();
+        $extension = new PlaywrightExtension();
+
+        $extension->load([[
+            'browsers' => [
+                'default' => [],
+                'firefox_debug' => ['type' => 'firefox'],
+            ],
+            'default_browser' => 'firefox_debug',
+        ]], $container);
+
+        $this->assertTrue($container->hasAlias('playwright.browser_config'));
+        $alias = $container->getAlias('playwright.browser_config');
+        $this->assertTrue($alias->isPublic());
+        $this->assertSame('playwright.browser.firefox_debug.config', (string) $alias);
+        $this->assertSame(PlaywrightConfig::class, $container->getDefinition((string) $alias)->getClass());
+    }
+
     public function testRegistersNamedBrowsersAndAutowiredAliases(): void
     {
         $container = new ContainerBuilder();

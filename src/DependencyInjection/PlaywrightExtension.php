@@ -127,6 +127,8 @@ final class PlaywrightExtension extends Extension
         if (isset($browserServiceIds[$defaultBrowser])) {
             $container->setAlias('playwright.browser', $browserServiceIds[$defaultBrowser])->setPublic(false);
             $container->setAlias(BrowserContextInterface::class, $browserServiceIds[$defaultBrowser])->setPublic(false);
+            // public: PlaywrightTestCase reads it from the kernel under test, and nothing else references it
+            $container->setAlias('playwright.browser_config', $browserServiceIds[$defaultBrowser].'.config')->setPublic(true);
         }
     }
 
