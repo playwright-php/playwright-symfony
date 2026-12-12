@@ -107,9 +107,13 @@ class ResponseConverter
      * each cookie must stay a separate header). Set-Cookie values are kept as a
      * list, which BrowserKit responses accept as-is.
      *
-     * @param array<string, list<string|null>|string|null> $headers
+     * Header names are not typed as strings: PHP casts a numeric array key to
+     * int, so a header named "123" comes back from HeaderBag::all() as an int
+     * key, and stays one in the returned array.
      *
-     * @return array<string, string|list<string>>
+     * @param array<list<string|null>|string|null> $headers
+     *
+     * @return array<string|list<string>>
      */
     public function formatHeaders(array $headers): array
     {
@@ -132,9 +136,9 @@ class ResponseConverter
      * Playwright's fulfill headers hold one string per name; the browser driver
      * splits a "\n"-joined Set-Cookie value back into separate headers.
      *
-     * @param array<string, string|list<string>> $headers
+     * @param array<string|list<string>> $headers
      *
-     * @return array<string, string>
+     * @return array<string>
      */
     private function flattenForFulfill(array $headers): array
     {
@@ -147,9 +151,9 @@ class ResponseConverter
     }
 
     /**
-     * @param array<string, string|list<string>> $headers
+     * @param array<string|list<string>> $headers
      *
-     * @return array<string, string|list<string>>
+     * @return array<string|list<string>>
      */
     private function stripContentLength(array $headers): array
     {
