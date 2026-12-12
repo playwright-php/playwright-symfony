@@ -16,6 +16,7 @@ namespace Playwright\Symfony\Client;
 
 use Playwright\Browser\BrowserContextInterface;
 use Playwright\Browser\BrowserInterface;
+use Playwright\Configuration\PlaywrightConfig;
 use Playwright\Exception\PlaywrightExceptionInterface;
 use Playwright\Page\PageInterface;
 use Playwright\PlaywrightClient;
@@ -225,7 +226,11 @@ class BrowserRegistry implements BrowserSessionInterface
      */
     private function launchBrowser(): BrowserInterface
     {
-        $this->client = PlaywrightFactory::create();
+        // with an endpoint, launch() connects to that browser and still applies slowMo and the timeout
+        $wsEndpoint = $this->launchOptions['wsEndpoint'] ?? null;
+        $this->client = PlaywrightFactory::create(new PlaywrightConfig(
+            wsEndpoint: is_string($wsEndpoint) && '' !== $wsEndpoint ? $wsEndpoint : null,
+        ));
 
         $builder = match ($this->browserType) {
             'firefox' => $this->client->firefox(),
@@ -250,11 +255,6 @@ class BrowserRegistry implements BrowserSessionInterface
 
         if (is_array($args) && [] !== $args) {
             $builder->withArgs(array_values(array_filter($args, 'is_string')));
-        }
-
-        $wsEndpoint = $this->launchOptions['wsEndpoint'] ?? null;
-        if (is_string($wsEndpoint) && '' !== $wsEndpoint) {
-            return $builder->connect($wsEndpoint);
         }
 
         return $builder->launch();
