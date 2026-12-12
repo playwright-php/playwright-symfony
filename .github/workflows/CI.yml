@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  
+
   sec:
     uses: playwright-php/.github/.github/workflows/SEC.yml@main
     # with:
@@ -26,6 +26,7 @@ jobs:
     uses: playwright-php/.github/.github/workflows/CS.yml@main
     # with:
       # php-version: '8.4'
+      # composer-validate: true
       # php-cs-fixer-args: '--diff --dry-run'
 
   sa:
@@ -33,73 +34,24 @@ jobs:
     # with:
       # php-version: '8.4'
       # phpstan-args: 'analyse --no-progress --memory-limit=-1'
-  
-  unit-tests:
-    name: "Unit Tests (PHP ${{ matrix.php-version }})"
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        php-version: ['8.2', '8.3', '8.4', '8.5']
-        dependencies: ['high']
-        include:
-          - php-version: '8.2'
-            dependencies: 'low'
-      fail-fast: false
-    steps:
-      - name: "Git: checkout"
-        uses: actions/checkout@v4
 
-      - name: "PHP: setup ${{ matrix.php-version }}"
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: ${{ matrix.php-version }}
-          coverage: pcov
-          tools: phpunit
-          
-      - name: "Composer: install (${{ matrix.dependencies }})"
-        run: |
-          if [ "${{ matrix.dependencies }}" == "low" ]; then
-            composer update --prefer-lowest --prefer-dist --no-interaction --no-progress
-          else
-            composer install --prefer-dist --no-interaction --no-progress
-          fi
+  tests:
+    uses: playwright-php/.github/.github/workflows/Tests.yml@main
+    with:
+      # php-versions: '["8.2", "8.3", "8.4", "8.5", "8.6"]'
+      # php-extensions: ''
+      # dependency-versions: 'highest'
+      phpunit-args: '--testsuite=unit'
+      # coverage: false
 
-      - name: "PHPUnit: version"
-        run: phpunit --version
-
-      - name: "PHPUnit: tests"
-        run: phpunit --testsuite=unit
-
-  e2e-tests:
-    name: "E2E Tests (PHP ${{ matrix.php-version }})"
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        php-version: ['8.4']
-      fail-fast: false
-    steps:
-      - name: "Git: checkout"
-        uses: actions/checkout@v4
-
-      - name: "PHP: setup ${{ matrix.php-version }}"
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: ${{ matrix.php-version }}
-          coverage: none
-          tools: phpunit
-
-      - name: "Playwright: install browsers"
-        uses: playwright-php/setup-playwright@v1
-        with:
-          browsers: chromium
-          # `ubuntu-latest` ships every library chromium needs; `--with-deps` would only add fonts these tests never render.
-          with-deps: false
-
-      - name: "Composer: install"
-        run: composer install --prefer-dist --no-interaction --no-progress
-
-      - name: "PHPUnit: functional"
-        run: composer test-functional
-
-      - name: "PHPUnit: integration"
-        run: phpunit --testsuite=integration
+  e2e:
+    uses: playwright-php/.github/.github/workflows/E2E.yml@main
+    with:
+      # php-low: '8.2'
+      # php-high: '8.6'
+      # php-extensions: ''
+      # node-version: '20'
+      # The tests drive Chromium only, and ubuntu-latest ships every library it needs.
+      playwright-install-args: 'chromium --verbose'
+      phpunit-args: '--bootstrap=tests/bootstrap-functional.php --testsuite=functional,integration'
+      # coverage: false
