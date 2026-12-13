@@ -47,17 +47,29 @@ final class FailureArtifactsTest extends TestCase
     {
         $this->runScenario(true);
 
-        // one comparison, so a failure shows every missing artifact at once
-        self::assertSame([
-            'screenshots' => [self::SCENARIO.'Fails.png'],
-            'traces' => [self::SCENARIO.'Fails.zip'],
-            'videos' => 2,
-        ], [
-            'screenshots' => $this->files('screenshots'),
-            'traces' => $this->files('traces'),
-            'videos' => count($this->files('videos')),
-        ], 'Only the failed test should keep a screenshot and a trace; each test should record a video');
-        self::assertGreaterThan(0, filesize($this->dir.'/traces/'.self::SCENARIO.'Fails.zip'));
+        $screenshots = $this->files('screenshots');
+        $traces = $this->files('traces');
+        self::assertCount(2, $screenshots);
+        self::assertCount(3, $this->files('videos'));
+        self::assertSame(str_replace('.png', '.zip', $screenshots), $traces);
+        foreach ($traces as $trace) {
+            self::assertStringStartsWith(self::SCENARIO.'Fails', $trace);
+            self::assertGreaterThan(0, filesize($this->dir.'/traces/'.$trace));
+        }
+    }
+
+    public function testTraceSurvivesScreenshotFailure(): void
+    {
+        mkdir($this->dir);
+        touch($this->dir.'/screenshots');
+
+        $this->runScenario(true);
+
+        $traces = $this->files('traces');
+        self::assertCount(2, $traces);
+        foreach ($traces as $trace) {
+            self::assertStringStartsWith(self::SCENARIO.'Fails', $trace);
+        }
     }
 
     public function testNothingIsKeptWithoutTestBrowser(): void
@@ -85,7 +97,7 @@ final class FailureArtifactsTest extends TestCase
         $process->setTimeout(120);
         $process->run();
 
-        self::assertMatchesRegularExpression('/^Tests: 2, Assertions: \d+, Failures: 1\.$/m', $process->getOutput(), $process->getOutput().$process->getErrorOutput());
+        self::assertMatchesRegularExpression('/^Tests: 3, Assertions: \d+, Failures: 2\.$/m', $process->getOutput(), $process->getOutput().$process->getErrorOutput());
     }
 
     /**

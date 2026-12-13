@@ -214,18 +214,27 @@ abstract class PlaywrightTestCase extends WebTestCase
         }
 
         $failed = $this->status()->isFailure() || $this->status()->isError();
-        $name = preg_replace('/[^A-Za-z0-9._-]+/', '_', static::class.'_'.$this->nameWithDataSet()) ?? 'test';
+        $id = static::class.'_'.$this->nameWithDataSet();
+        $name = preg_replace('/[^A-Za-z0-9._-]+/', '_', $id) ?? 'test';
+        if ($this->usesDataProvider() || \strlen($name) > 200) {
+            // Distinct data set names can produce the same filename after sanitizing.
+            $name = substr($name, 0, 200).'-'.substr(hash('sha256', $id), 0, 12);
+        }
         // a trace without its own directory goes next to the screenshots
         $traceDir = $config->traceDir ?? $config->getScreenshotDirectory();
 
         foreach ($sessions as $index => $session) {
             $file = $name.(0 === $index ? '' : '-'.$index);
 
-            try {
-                if ($failed && null !== $config->screenshotDir) {
+            if ($failed && null !== $config->screenshotDir) {
+                try {
                     $session->getPage()?->screenshot($config->screenshotDir.'/'.$file.'.png');
+                } catch (\Throwable) {
+                    // A missing page or unwritable screenshot must not prevent saving the trace.
                 }
+            }
 
+            try {
                 if ($config->tracingEnabled) {
                     $session->getContext()?->tracing()->stop($failed ? ['path' => $traceDir.'/'.$file.'.zip'] : []);
                 }

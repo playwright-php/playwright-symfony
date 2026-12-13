@@ -14,13 +14,14 @@ declare(strict_types=1);
 
 namespace Playwright\Symfony\Tests\Fixtures\Artifacts;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use Playwright\Symfony\Test\PlaywrightTestCase;
 use Playwright\Symfony\Tests\Fixtures\App\ArtifactsKernel;
 use Playwright\Symfony\Tests\Fixtures\App\TestBrowserArtifactsKernel;
 use Symfony\Component\HttpKernel\KernelInterface;
 
 /**
- * Run in a PHPUnit subprocess by FailureArtifactsTest: one passing and one failing test, whose
+ * Run in a PHPUnit subprocess by FailureArtifactsTest: one passing and two failing tests, whose
  * artifacts land under PLAYWRIGHT_ARTIFACTS_DIR. Not named *Test, so no suite collects it.
  */
 final class FailureArtifactsScenario extends PlaywrightTestCase
@@ -38,9 +39,11 @@ final class FailureArtifactsScenario extends PlaywrightTestCase
         $this->assertPageContains('hello from app');
     }
 
-    public function testFails(): void
+    #[TestWith(['cart'], 'cart/add')]
+    #[TestWith(['cart'], 'cart add')]
+    public function testFails(string $item): void
     {
         $this->visit('/hello');
-        self::fail('Fails on purpose.');
+        self::fail('Fails on purpose for '.$item);
     }
 }
