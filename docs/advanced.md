@@ -76,15 +76,39 @@ $this->assertSame('text/html', $response->headers->get('Content-Type'));
 
 ## Using Multiple Browsers
 
-You can define multiple browser configurations in `playwright.yaml` and autowire them in your tests.
+Configure the browsers you want to use in tests.
 
 ```yaml
-# config/packages/test/playwright.yaml
-playwright:
-  browsers:
-    firefox_debug:
-      type: 'firefox'
-      headless: false
+# config/packages/playwright.yaml
+when@test:
+    playwright:
+        browsers:
+            firefox_debug:
+                type: firefox
+```
+
+The bundle exposes each browser context as `playwright.browser.<name>` in
+every environment where it is enabled. The alias `playwright.browser` points
+to the context selected by `default_browser`. Looking up a named context
+works even if no service injects it.
+
+```php
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+
+final class BrowserTest extends KernelTestCase
+{
+    public function testFirefox(): void
+    {
+        $context = self::getContainer()->get('playwright.browser.firefox_debug');
+        $page = $context->newPage();
+
+        try {
+            self::assertStringContainsString('Firefox', $page->evaluate('() => navigator.userAgent'));
+        } finally {
+            $page->close();
+        }
+    }
+}
 ```
 
 Each named browser is exposed as a named autowiring alias for `BrowserContextInterface`. Inject it
