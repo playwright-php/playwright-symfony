@@ -79,6 +79,42 @@ final class AssetMapperProxyTest extends TestCase
         $this->assertSame('console.log("indexed");', $result->getContent());
     }
 
+    public function testLocateStopsAtTheMatchAndResumesForUncachedPaths(): void
+    {
+        $mapper = new class {
+            public int $compiled = 0;
+
+            public function allAssets(): iterable
+            {
+                foreach (['/app.js', '/style.css'] as $path) {
+                    ++$this->compiled;
+                    yield (object) ['publicPath' => $path, 'content' => $path];
+                }
+
+                throw new \RuntimeException('Missing font in unrelated CSS.');
+            }
+        };
+
+        $proxy = new AssetMapperProxy($mapper);
+        $this->assertSame('/app.js', $proxy->locate('/app.js')?->getContent());
+        $this->assertSame(1, $mapper->compiled);
+        $this->assertSame('/style.css', $proxy->locate('/style.css')?->getContent());
+        $this->assertSame('/app.js', $proxy->locate('/app.js')?->getContent());
+        $this->assertSame(2, $mapper->compiled);
+
+        try {
+            $proxy->locate('/broken.css');
+            $this->fail('The requested asset should fail to compile.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('Missing font in unrelated CSS.', $e->getMessage());
+        }
+
+        $this->assertSame('/app.js', $proxy->locate('/app.js')?->getContent());
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Missing font in unrelated CSS.');
+        $proxy->locate('/broken.css');
+    }
+
     public function testExtractionFromMethods(): void
     {
         $asset = new class {
