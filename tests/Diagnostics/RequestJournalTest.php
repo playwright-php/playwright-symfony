@@ -14,14 +14,19 @@ declare(strict_types=1);
 
 namespace Playwright\Symfony\Tests\Diagnostics;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Playwright\Symfony\Diagnostics\RequestJournal;
+use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Controller\ControllerResolver;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
+use Symfony\Component\HttpKernel\HttpKernel;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
+use Symfony\Component\HttpKernel\KernelEvents;
 
 final class RequestJournalTest extends TestCase
 {
@@ -49,6 +54,42 @@ final class RequestJournalTest extends TestCase
         self::assertSame('/editor/2', $record->redirectTo);
         self::assertGreaterThanOrEqual(0.0, $record->durationMs);
         self::assertNull($record->exception);
+    }
+
+    #[TestWith([1500, true])]
+    #[TestWith([\PHP_INT_MAX, false])]
+    public function testEarlyResponseIsRecordedOnlyIfTheJournalStarted(int $priority, bool $observed): void
+    {
+        $dispatcher = new EventDispatcher();
+        $response = new Response('Accepted', 202);
+        $dispatcher->addListener(KernelEvents::REQUEST, static fn (RequestEvent $event) => $event->setResponse($response), $priority);
+        $journal = new RequestJournal();
+        $dispatcher->addSubscriber($journal);
+        $kernel = new HttpKernel($dispatcher, new ControllerResolver());
+        $request = Request::create('/early');
+
+        self::assertSame($response, $kernel->handle($request));
+        self::assertSame(202, $response->getStatusCode());
+        $id = $response->headers->get(RequestJournal::RESPONSE_HEADER);
+        if ($observed) {
+            self::assertNotNull($id);
+            self::assertSame(RequestJournal::requestId($request), $journal->match($id, 202)->id);
+        } else {
+            self::assertNull($id);
+            self::assertSame([], $journal->since());
+        }
+    }
+
+    public function testLosingTheRequestIdAfterStartIsRejected(): void
+    {
+        $kernel = $this->createStub(HttpKernelInterface::class);
+        $request = Request::create('/save');
+        $journal = new RequestJournal();
+        $journal->start(new RequestEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST));
+        $request->attributes->remove('_playwright_symfony_journal_id');
+
+        $this->expectException(\LogicException::class);
+        $journal->finish(new ResponseEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST, new Response()));
     }
 
     public function testConcurrentRequestsMatchByIdentityAndStatusWithinTheirWindow(): void

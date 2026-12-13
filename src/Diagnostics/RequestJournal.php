@@ -95,7 +95,7 @@ final class RequestJournal implements EventSubscriberInterface
     public static function getSubscribedEvents(): array
     {
         return [
-            KernelEvents::REQUEST => ['start', 1024],
+            KernelEvents::REQUEST => ['start', \PHP_INT_MAX],
             KernelEvents::EXCEPTION => ['captureException', 4096],
             KernelEvents::RESPONSE => ['finish', -1024],
         ];
@@ -134,15 +134,20 @@ final class RequestJournal implements EventSubscriberInterface
         $response = $event->getResponse();
         $started = $request->attributes->get(self::ATTRIBUTE_PREFIX.'started');
         $id = $request->attributes->get(self::ATTRIBUTE_PREFIX.'id');
-        $exception = $request->attributes->get(self::ATTRIBUTE_PREFIX.'exception');
+        // An earlier listener at the same priority can answer before start() runs.
+        if (null === $started && null === $id) {
+            return;
+        }
+
         if (!is_string($id)) {
-            throw new \LogicException('The request journal did not observe the start of this main request.');
+            throw new \LogicException('The kernel request lost its journal ID.');
         }
 
         if (isset($this->positions[$id])) {
             throw new \LogicException('The kernel request was already recorded.');
         }
 
+        $exception = $request->attributes->get(self::ATTRIBUTE_PREFIX.'exception');
         $response->headers->set(self::RESPONSE_HEADER, $id);
         $this->positions[$id] = count($this->requests);
         $this->requests[] = new KernelRequest(
