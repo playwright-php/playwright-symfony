@@ -120,3 +120,32 @@ Use a same-origin `fetch()` in the page to exercise a kernel endpoint while
 keeping the current document open. Use `visit()` to navigate. Neither needs
 the second responder. Assets served directly by the bundle also bypass the
 kernel and leave no journal entry.
+
+## Serve a generated image after a redirect
+
+Suppose a Symfony controller generates a thumbnail and redirects the image
+request to `/media/cache/thumb/photo.png`. Chromium follows that redirect
+over HTTP, even on an intercepted host. The journal records only the
+controller's 302. Check the image's `naturalWidth` in the page to verify
+that the thumbnail loaded.
+
+For a local test, have the generator write to
+`var/test-public/media/cache/thumb/photo.png`. Serve only test files.
+Keep PHP scripts and private files out of this directory.
+
+```sh
+mkdir -p var/test-public
+php -S 127.0.0.1:18183 -t var/test-public
+```
+
+Include `127.0.0.1` in `intercepted_hosts`. In another terminal, run the
+test with the same host and port so a relative redirect reaches the server.
+
+```sh
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:18183 vendor/bin/phpunit
+```
+
+For direct image requests, add the test directory to [`assets.public_roots`](configuration.md#assets)
+and `/media/cache/thumb/` to `assets.prefixes`. The bundle can then serve an
+existing thumbnail in-process. The redirected request still needs HTTP.
+Stop the server with Ctrl+C after the test.
