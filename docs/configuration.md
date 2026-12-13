@@ -57,6 +57,12 @@ environment variable is set, `PlaywrightTestCase` falls back to `http://localhos
 Path to the Node.js executable running the Playwright server. When `null`, the executable is
 auto-detected. Can be overridden per browser.
 
+### `test_browser`
+
+**Type**: `string|null` | **Default**: `null`
+
+Name of a `browsers` entry that `PlaywrightTestCase` launches, with the environment variables below on top; when `null`, the test case reads the environment variables only. With it, a failed test keeps a screenshot in that entry's `screenshot_dir` and, when `tracing.enabled`, its trace in `tracing.dir` (or the screenshot directory); a passing test keeps neither, and `videos_dir` records every test.
+
 ### `browsers`
 
 **Type**: `array`

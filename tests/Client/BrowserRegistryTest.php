@@ -20,6 +20,8 @@ use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use Playwright\Browser\BrowserContextInterface;
 use Playwright\Browser\BrowserInterface;
+use Playwright\Browser\BrowserType;
+use Playwright\Configuration\PlaywrightConfig;
 use Playwright\Exception\ProtocolErrorException;
 use Playwright\PlaywrightClient;
 use Playwright\Symfony\Client\BrowserRegistry;
@@ -189,6 +191,70 @@ class BrowserRegistryTest extends TestCase
         $browser = BrowserRegistry::fromEnvironment();
 
         $this->assertTrue($browser->equals(new BrowserRegistry(launchOptions: ['wsEndpoint' => 'ws://library:3000'])));
+    }
+
+    public function testFromConfigUsesTheConfiguration(): void
+    {
+        $config = new PlaywrightConfig(browser: BrowserType::FIREFOX, headless: false, args: ['--foo'], wsEndpoint: 'ws://config:3000');
+
+        $browser = BrowserRegistry::fromConfig($config);
+
+        $this->assertSame('firefox', $browser->getBrowserType());
+        $this->assertFalse($browser->isHeadless());
+        $this->assertSame(['--foo'], self::launchConfig($browser)->args);
+        $this->assertSame('ws://config:3000', self::launchConfig($browser)->wsEndpoint);
+    }
+
+    public function testEnvironmentOverridesTheConfiguration(): void
+    {
+        putenv('PLAYWRIGHT_BROWSER=chromium');
+        putenv('PLAYWRIGHT_HEADLESS=false');
+        putenv('PLAYWRIGHT_CHANNEL=msedge');
+        putenv('PLAYWRIGHT_WS_ENDPOINT=ws://env:3000');
+        $config = new PlaywrightConfig(browser: BrowserType::WEBKIT, channel: 'chrome', headless: true, slowMoMs: 50, wsEndpoint: 'ws://config:3000');
+
+        $launchConfig = self::launchConfig(BrowserRegistry::fromConfig($config));
+
+        $this->assertSame(BrowserType::CHROMIUM, $launchConfig->browser);
+        $this->assertFalse($launchConfig->headless);
+        $this->assertSame('msedge', $launchConfig->channel);
+        $this->assertSame('ws://env:3000', $launchConfig->wsEndpoint);
+        $this->assertSame(50, $launchConfig->slowMoMs, 'Settings without a variable keep their configured value');
+    }
+
+    public function testInvalidBrowserVariableKeepsTheConfiguredBrowser(): void
+    {
+        putenv('PLAYWRIGHT_BROWSER=invalid');
+
+        $browser = BrowserRegistry::fromConfig(new PlaywrightConfig(browser: BrowserType::WEBKIT));
+
+        $this->assertSame('webkit', $browser->getBrowserType());
+    }
+
+    public function testChannelIsDroppedForAnotherBrowserThanChromium(): void
+    {
+        $browser = new BrowserRegistry('firefox', true, [], new PlaywrightConfig(channel: 'chrome'));
+
+        $this->assertNull(self::launchConfig($browser)->channel);
+    }
+
+    public function testLaunchOptionsTakePrecedenceOverTheConfiguration(): void
+    {
+        $config = new PlaywrightConfig(slowMoMs: 10, args: ['--config']);
+
+        $launchConfig = self::launchConfig(new BrowserRegistry('chromium', true, ['slowMo' => 20, 'args' => ['--option']], $config));
+
+        $this->assertSame(20, $launchConfig->slowMoMs);
+        $this->assertSame(['--option'], $launchConfig->args);
+    }
+
+    public function testEqualsReturnsFalseForDifferentConfigurations(): void
+    {
+        $first = BrowserRegistry::fromConfig(new PlaywrightConfig(args: ['--lang=nb-NO']));
+        $second = BrowserRegistry::fromConfig(new PlaywrightConfig());
+
+        $this->assertFalse($first->equals($second));
+        $this->assertTrue($second->equals(BrowserRegistry::fromEnvironment()));
     }
 
     public function testGetPageReturnsExistingPageWithoutStarting(): void
@@ -473,6 +539,14 @@ class BrowserRegistryTest extends TestCase
         $browser2 = new BrowserRegistry('chromium', true, ['option2' => 'value2']);
 
         $this->assertFalse($browser1->equals($browser2));
+    }
+
+    private static function launchConfig(BrowserRegistry $browser): PlaywrightConfig
+    {
+        $config = (new \ReflectionProperty(BrowserRegistry::class, 'config'))->getValue($browser);
+        self::assertInstanceOf(PlaywrightConfig::class, $config);
+
+        return $config;
     }
 
     /**

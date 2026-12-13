@@ -22,7 +22,10 @@ use Playwright\Browser\BrowserInterface;
 use Playwright\Page\PageInterface;
 use Playwright\Symfony\Client\BrowserRegistry;
 use Playwright\Symfony\Test\PlaywrightTestCase;
+use Playwright\Symfony\Tests\Fixtures\App\BrowserConfigKernel;
+use Playwright\Symfony\Tests\Fixtures\App\TestBrowserKernel;
 use Playwright\Symfony\Tests\Fixtures\Tests\TestablePlaywrightTestCase;
+use Symfony\Component\HttpKernel\KernelInterface;
 
 /**
  * Runs the lifecycle of several test classes against a real browser.
@@ -66,6 +69,49 @@ final class BrowserReuseTest extends TestCase
 
         self::assertSame($first, $second);
         self::assertSame($browser, self::browserOf($first), 'The second class should run on the browser of the first');
+    }
+
+    public function testBrowserFollowsTheConfigurationOfEachKernel(): void
+    {
+        if ('chromium' !== BrowserRegistry::fromEnvironment()->getBrowserType()) {
+            self::markTestSkipped('--user-agent is a Chromium argument.');
+        }
+
+        $userAgent = static fn (ReusedBrowserTestCase $test): mixed => $test->open('/hello')->evaluate('() => navigator.userAgent');
+        $seen = [];
+
+        $default = self::browserOf($this->runClass(static function (ReusedBrowserTestCase $test) use ($userAgent, &$seen): void {
+            $seen[] = $userAgent($test);
+        }));
+        $configured = self::browserOf($this->runClass(static function (ReusedBrowserTestCase $test) use ($userAgent, &$seen): void {
+            $seen[] = $userAgent($test);
+        }, ConfiguredBrowserTestCase::class));
+        $defaultAgain = self::browserOf($this->runClass(static function (ReusedBrowserTestCase $test) use ($userAgent, &$seen): void {
+            $seen[] = $userAgent($test);
+        }));
+
+        self::assertNotSame(TestBrowserKernel::USER_AGENT, $seen[0]);
+        self::assertSame(TestBrowserKernel::USER_AGENT, $seen[1]);
+        self::assertSame($seen[0], $seen[2]);
+        self::assertNotSame($default, $configured, 'A kernel configuring another browser should not reuse the running one');
+        self::assertNotSame($configured, $defaultAgain);
+    }
+
+    public function testBrowserConfigWithoutTestBrowserKeepsTheEnvironmentBrowser(): void
+    {
+        $userAgent = static fn (ReusedBrowserTestCase $test): mixed => $test->open('/hello')->evaluate('() => navigator.userAgent');
+        $seen = [];
+
+        $default = self::browserOf($this->runClass(static function (ReusedBrowserTestCase $test) use ($userAgent, &$seen): void {
+            $seen[] = $userAgent($test);
+        }));
+        $unnamed = self::browserOf($this->runClass(static function (ReusedBrowserTestCase $test) use ($userAgent, &$seen): void {
+            $seen[] = $userAgent($test);
+        }, BrowserConfigTestCase::class));
+
+        self::assertNotSame(BrowserConfigKernel::USER_AGENT, $seen[1], 'Without test_browser, the browsers configuration should not reach the test case');
+        self::assertSame($seen[0], $seen[1]);
+        self::assertSame($default, $unnamed, 'Without test_browser, the browser of the previous class should be reused');
     }
 
     public function testBrowserStopsAfterEachClassWhenReuseIsOff(): void
@@ -264,24 +310,25 @@ final class BrowserReuseTest extends TestCase
      * Runs one test of a class, then the end of that class, and returns the browser it leaves behind.
      *
      * @param \Closure(ReusedBrowserTestCase): void $body
+     * @param class-string<ReusedBrowserTestCase>   $class
      */
-    private function runClass(\Closure $body): ?BrowserRegistry
+    private function runClass(\Closure $body, string $class = ReusedBrowserTestCase::class): ?BrowserRegistry
     {
-        $test = new ReusedBrowserTestCase('testPlaceholder');
+        $test = new $class('testPlaceholder');
         $test->callSetUp();
 
         try {
             $body($test);
         } finally {
             $test->callTearDown();
-            ReusedBrowserTestCase::tearDownAfterClass();
+            $class::tearDownAfterClass();
         }
 
         return ReusedBrowserTestCase::sharedBrowser();
     }
 }
 
-final class ReusedBrowserTestCase extends TestablePlaywrightTestCase
+class ReusedBrowserTestCase extends TestablePlaywrightTestCase
 {
     /**
      * The name every instance is built with: PHPUnit looks the method up when the code under
@@ -299,5 +346,21 @@ final class ReusedBrowserTestCase extends TestablePlaywrightTestCase
     public function open(string $path): PageInterface
     {
         return static::getPlaywrightClient()->visit($path);
+    }
+}
+
+final class ConfiguredBrowserTestCase extends ReusedBrowserTestCase
+{
+    protected static function createKernel(array $options = []): KernelInterface
+    {
+        return new TestBrowserKernel('test', false);
+    }
+}
+
+final class BrowserConfigTestCase extends ReusedBrowserTestCase
+{
+    protected static function createKernel(array $options = []): KernelInterface
+    {
+        return new BrowserConfigKernel('test', false);
     }
 }

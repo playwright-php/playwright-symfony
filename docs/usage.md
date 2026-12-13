@@ -110,3 +110,9 @@ Or use the helper:
 ```php
 $this->screenshot('var/screenshots/test.png');
 ```
+
+With [`test_browser`](configuration.md#test_browser), automatic failure screenshots
+and traces share a filename stem. A short hash distinguishes classes, methods
+and data sets that produce the same readable name. An empty path disables
+saving that artifact. When `tracing.dir` is omitted, traces use the screenshot
+directory.

@@ -16,6 +16,7 @@ namespace Playwright\Symfony\Tests\Integration;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Playwright\Configuration\PlaywrightConfig;
 use Playwright\Exception\PlaywrightException;
 use Playwright\Symfony\Client\BrowserRegistry;
 
@@ -98,6 +99,25 @@ class BrowserRegistryTest extends TestCase
         $this->assertNotSame($firstPage, $secondPage);
 
         $browser->stop();
+    }
+
+    public function testResetClosesTheContextWhenTheTraceDirectoryIsAFile(): void
+    {
+        $registry = BrowserRegistry::fromConfig(new PlaywrightConfig(tracingEnabled: true, traceDir: __FILE__));
+
+        try {
+            $context = $registry->createSession()->getContext();
+            self::assertNotNull($context);
+            $browser = $context->browser();
+            self::assertNotNull($browser);
+            self::assertContains($context, $browser->contexts());
+
+            $registry->resetSessions();
+
+            self::assertNotContains($context, $browser->contexts());
+        } finally {
+            $registry->stop();
+        }
     }
 
     public function testCreateSessionIsolatesCookies(): void

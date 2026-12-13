@@ -13,12 +13,17 @@ declare(strict_types=1);
  */
 
 /*
- * PHPUnit bootstrap of the browser suites: clears the fixture app cache and
- * installs its importmap vendor assets, which the UX pages load in the browser.
+ * PHPUnit bootstrap of the browser suites: clears the fixture app cache,
+ * installs its importmap vendor assets, which the UX pages load in the browser,
+ * and compiles the container of every kernel the suites boot in-process, so the
+ * deprecations of the compilation stay out of the test run.
  *
  *     vendor/bin/phpunit --bootstrap=tests/bootstrap-functional.php --testsuite=functional
  */
 
+use Playwright\Symfony\Tests\Fixtures\App\BrowserConfigKernel;
+use Playwright\Symfony\Tests\Fixtures\App\TestBrowserKernel;
+use Playwright\Symfony\Tests\Fixtures\App\TestKernel;
 use Symfony\Component\Process\PhpSubprocess;
 
 require dirname(__DIR__).'/vendor/autoload.php';
@@ -26,9 +31,11 @@ require dirname(__DIR__).'/vendor/autoload.php';
 $projectDir = dirname(__DIR__);
 
 foreach ([
-    ['cache:clear', '--no-warmup'],
-    ['importmap:install'],
-] as $command) {
+    [TestKernel::class, ['cache:clear', '--no-warmup']],
+    [TestKernel::class, ['importmap:install']],
+    [BrowserConfigKernel::class, ['cache:warmup']],
+    [TestBrowserKernel::class, ['cache:warmup']],
+] as [$kernelClass, $command]) {
     $process = new PhpSubprocess([
         $projectDir.'/tests/Fixtures/App/console',
         ...$command,
@@ -36,7 +43,7 @@ foreach ([
     ], $projectDir);
     $process->setTimeout(null);
 
-    if (0 !== $process->run()) {
+    if (0 !== $process->run(null, ['KERNEL_CLASS' => $kernelClass])) {
         fwrite(STDERR, $process->getOutput().$process->getErrorOutput());
 
         exit($process->getExitCode() ?? 1);

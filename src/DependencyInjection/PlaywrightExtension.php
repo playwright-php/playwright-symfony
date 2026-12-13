@@ -73,6 +73,12 @@ final class PlaywrightExtension extends Extension
         \assert(null === $globalNodePath || is_string($globalNodePath));
         $this->registerBrowsers($container, $browsersConfig, $defaultBrowser, $globalNodePath);
 
+        $testBrowser = $config['test_browser'] ?? null;
+        if (is_string($testBrowser)) {
+            // public: PlaywrightTestCase reads it from the kernel under test, and nothing else references it
+            $container->setAlias('playwright.test_browser_config', sprintf('playwright.browser.%s.config', $testBrowser))->setPublic(true);
+        }
+
         $container->register(BrowserKitClient::class, BrowserKitClient::class)
             ->setFactory([BrowserKitClient::class, 'fromContext'])
             ->setArguments([

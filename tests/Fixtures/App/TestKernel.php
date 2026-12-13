@@ -90,6 +90,16 @@ class TestKernel extends BaseKernel
             'http_client' => true,
         ];
 
+        // Use the Symfony 7 defaults when compiling the test kernels on 6.4.
+        if (BaseKernel::VERSION_ID < 70000) {
+            $framework['http_method_override'] = false;
+            $framework['handle_all_throwables'] = true;
+            $framework['php_errors']['log'] = true;
+            $framework['session']['cookie_secure'] = 'auto';
+            $framework['session']['cookie_samesite'] = 'lax';
+            $framework['session']['handler_id'] = null;
+        }
+
         // framework.type_info only exists from Symfony 7.1
         if (BaseKernel::VERSION_ID >= 70100) {
             $framework['type_info'] = true;

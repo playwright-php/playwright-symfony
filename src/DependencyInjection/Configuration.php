@@ -51,6 +51,10 @@ final class Configuration implements ConfigurationInterface
                     ->defaultValue('default')
                     ->info('Name of the default Playwright browser to autowire')
                 ->end()
+                ->scalarNode('test_browser')
+                    ->defaultNull()
+                    ->info('Name of the browsers entry PlaywrightTestCase launches, with the PLAYWRIGHT_* environment variables on top (environment variables only when null)')
+                ->end()
                 ->scalarNode('base_url')
                     ->defaultValue('%env(default::PLAYWRIGHT_BASE_URL)%')
                     ->info('Base URL used when Playwright builds absolute URLs during tests (defaults to the PLAYWRIGHT_BASE_URL env var when defined, http://localhost otherwise)')
@@ -131,8 +135,32 @@ final class Configuration implements ConfigurationInterface
                         ->end()
                     ->end()
                 ->end()
+            ->end()
+            ->validate()
+                ->ifTrue(static fn (array $config): bool => null !== self::unknownTestBrowser($config))
+                ->then(static function (array $config): never {
+                    throw new \InvalidArgumentException(sprintf('The "playwright.test_browser" option names the browser "%s", which is not configured under "playwright.browsers". Configured browsers: "%s".', self::unknownTestBrowser($config), implode('", "', array_keys(is_array($config['browsers'] ?? null) ? $config['browsers'] : []))));
+                })
             ->end();
 
         return $treeBuilder;
+    }
+
+    /**
+     * The test_browser value when it names no configured browser, null otherwise.
+     *
+     * @param array<mixed> $config
+     */
+    private static function unknownTestBrowser(array $config): ?string
+    {
+        $name = $config['test_browser'] ?? null;
+        if (null === $name) {
+            return null;
+        }
+
+        $name = is_scalar($name) ? (string) $name : get_debug_type($name);
+        $browsers = $config['browsers'] ?? [];
+
+        return is_array($browsers) && array_key_exists($name, $browsers) ? null : $name;
     }
 }
