@@ -783,6 +783,52 @@ class OrderFlowTest extends PlaywrightTestCase
 }
 ```
 
+## Kernel requests and test services
+
+Call `$this->replaceService(Inventory::class, $fake)` before the first visit.
+It returns the same object. Symfony rejects replacements after initialization.
+
+Read the request journal from the test container. Match a browser response
+to a completed request by ID, status and the start of the observation.
+
+```php
+use Playwright\Symfony\Diagnostics\RequestJournal;
+use Playwright\Symfony\Test\PlaywrightTestCase;
+
+final class ProfileTest extends PlaywrightTestCase
+{
+    public function testProfileRequest(): void
+    {
+        $page = $this->visit('/login');
+        $journal = static::getContainer()->get(RequestJournal::class);
+        $offset = $journal->count();
+
+        $response = $page->goto('http://localhost/profile');
+        self::assertNotNull($response);
+        $id = $response->headerValue(RequestJournal::RESPONSE_HEADER);
+        self::assertNotNull($id);
+
+        $record = $journal->match($id, $response->status(), $offset);
+        self::assertSame(200, $record->status);
+        self::assertNull($record->exception);
+    }
+}
+```
+
+An unknown ID, a status mismatch or a response from before the offset fails.
+Requests to the same URL can complete in any order. Inspect all main requests
+in completion order with `$journal->since($offset)`. The journal keeps metadata
+until cleared or the test kernel is discarded. Treat URIs, redirects and
+exception messages and traces as sensitive. The client omits query strings
+from its own logs.
+
+After `visit()` or `followRedirect()`, use `$journal->documentId($page)`
+to identify the final main response for that page. With one page, the page
+argument is optional. A later iframe load or direct browser navigation
+invalidates this selection. Read the ID from the relevant response instead.
+The journal requires the bundle in the in-process `test` kernel. A separate
+HTTP server cannot provide this kernel's history.
+
 ## Next Steps
 
 - Explore [Configuration Options](configuration.md)

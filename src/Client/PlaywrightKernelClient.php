@@ -16,11 +16,14 @@ namespace Playwright\Symfony\Client;
 
 use Playwright\Browser\BrowserContextInterface;
 use Playwright\Network\RequestInterface;
+use Playwright\Network\ResponseInterface;
 use Playwright\Page\PageInterface;
 use Playwright\Symfony\Client\Interception\AssetServer;
 use Playwright\Symfony\Cookie\CookieJar;
+use Playwright\Symfony\Diagnostics\RequestJournal;
 use Playwright\Symfony\Util\FormInteractor;
 use Playwright\Symfony\Util\XPathHelper;
+use Playwright\Transport\Sanitizer;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\TestBrowserToken;
@@ -241,7 +244,7 @@ class PlaywrightKernelClient extends AbstractBrowser
             throw new \RuntimeException('No page available. Browser may not be started.');
         }
 
-        $page->goto($url);
+        $this->selectDocument($page, $page->goto($url));
 
         return $page;
     }
@@ -262,7 +265,7 @@ class PlaywrightKernelClient extends AbstractBrowser
             throw new \RuntimeException('No page available. Browser may not be started.');
         }
 
-        $page->goto($target);
+        $this->selectDocument($page, $page->goto($target));
 
         return $this->getCrawler();
     }
@@ -723,6 +726,16 @@ class PlaywrightKernelClient extends AbstractBrowser
         return $browserResponse;
     }
 
+    private function selectDocument(PageInterface $page, ?ResponseInterface $response): void
+    {
+        $container = $this->getContainer();
+        if ($container?->has(RequestJournal::class)) {
+            $journal = $container->get(RequestJournal::class);
+            \assert($journal instanceof RequestJournal);
+            $journal->selectDocument($page, $response);
+        }
+    }
+
     private function setupRequestInterception(): void
     {
         $this->session->setupRouting(function (mixed $route): void {
@@ -731,6 +744,10 @@ class PlaywrightKernelClient extends AbstractBrowser
             }
             $request = $route->request();
             \assert($request instanceof RequestInterface);
+            // A routed document can also be a child frame. Wait for goto() to identify the main response.
+            if ('document' === $request->resourceType() && null !== $page = $this->getPage()) {
+                $this->selectDocument($page, null);
+            }
             $url = parse_url($request->url());
 
             if (!$this->shouldInterceptRequest($url)) {
@@ -946,7 +963,6 @@ class PlaywrightKernelClient extends AbstractBrowser
                 'method' => $symfonyRequest->getMethod(),
                 'uri' => $symfonyRequest->getUri(),
                 'exception' => $e::class,
-                'message' => $e->getMessage(),
             ], false);
 
             throw $e;
@@ -1032,6 +1048,11 @@ class PlaywrightKernelClient extends AbstractBrowser
         }
 
         if (null !== $this->logger) {
+            foreach (['url', 'uri'] as $key) {
+                if (is_string($context[$key] ?? null)) {
+                    $context[$key] = Sanitizer::sanitizeUrl(explode('?', $context[$key], 2)[0]);
+                }
+            }
             $this->logger->log($level, $message, $context);
         }
     }

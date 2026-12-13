@@ -34,6 +34,20 @@ use Playwright\Symfony\Tests\Fixtures\App\Service\UserRepository;
 #[Group('integration')]
 final class CompleteIntegrationFlowTest extends PlaywrightTestCase
 {
+    public function testReplacementAndRequestJournal(): void
+    {
+        $repository = new UserRepository();
+        self::assertSame($repository, $this->replaceService(UserRepository::class, $repository));
+        self::assertSame($repository, static::getContainer()->get(UserRepository::class));
+        $journal = static::getContainer()->get(\Playwright\Symfony\Diagnostics\RequestJournal::class);
+        self::assertInstanceOf(\Playwright\Symfony\Diagnostics\RequestJournal::class, $journal);
+        $offset = $journal->count();
+        $this->authenticate('testuser');
+        $this->visit('/profile');
+        $this->assertPageContains('Test User');
+        self::assertSame(200, $journal->since($offset)[0]->status);
+    }
+
     public function testCompleteUserProfileWorkflow(): void
     {
         // Phase 1: Authenticate user (sets AUTH cookie)
