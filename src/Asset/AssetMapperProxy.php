@@ -25,8 +25,10 @@ final class AssetMapperProxy implements AssetLocatorInterface
 {
     private ?object $mapper;
     private ?MimeTypes $mime;
-    /** @var array<string, object>|null */
-    private ?array $assetIndex = null;
+    /** @var array<string, object> */
+    private array $assetIndex = [];
+    /** @var \Generator<int, null>|null */
+    private ?\Generator $pendingAssets = null;
 
     public function __construct(?object $assetMapper)
     {
@@ -76,8 +78,24 @@ final class AssetMapperProxy implements AssetLocatorInterface
             }
         }
 
-        if ($indexed = $this->getAssetIndex()) {
-            return $indexed[$publicPath] ?? null;
+        if (isset($this->assetIndex[$publicPath])) {
+            return $this->assetIndex[$publicPath];
+        }
+
+        // AssetMapper compiles in iteration order. Errors before the match still propagate.
+        $assets = $this->pendingAssets ??= $this->indexAssets();
+        try {
+            while ($assets->valid() && !isset($this->assetIndex[$publicPath])) {
+                $assets->next();
+            }
+        } catch (\Throwable $e) {
+            // A failed generator is closed, but the index is still incomplete.
+            $this->pendingAssets = null;
+            throw $e;
+        }
+
+        if ([] !== $this->assetIndex) {
+            return $this->assetIndex[$publicPath] ?? null;
         }
 
         if (method_exists($this->mapper, 'getAsset')) {
@@ -93,18 +111,12 @@ final class AssetMapperProxy implements AssetLocatorInterface
     }
 
     /**
-     * @return array<string, object>
+     * @return \Generator<int, null>
      */
-    private function getAssetIndex(): array
+    private function indexAssets(): \Generator
     {
-        if (null !== $this->assetIndex) {
-            return $this->assetIndex;
-        }
-
-        $this->assetIndex = [];
-
         if (null === $this->mapper || !method_exists($this->mapper, 'allAssets')) {
-            return $this->assetIndex;
+            return;
         }
 
         $allAssets = $this->mapper->allAssets();
@@ -118,9 +130,8 @@ final class AssetMapperProxy implements AssetLocatorInterface
             }
 
             $this->assetIndex[$candidatePath] = $candidate;
+            yield;
         }
-
-        return $this->assetIndex;
     }
 
     private function extractPublicPath(object $asset): ?string
