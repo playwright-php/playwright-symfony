@@ -23,8 +23,10 @@ Once the server is listening, run the tests in a second terminal.
 PLAYWRIGHT_WS_ENDPOINT=ws://127.0.0.1:3000/ vendor/bin/phpunit
 ```
 
-Stop the server with Ctrl+C. To use an existing server, skip the Docker
-command and use its WebSocket URL.
+Stop the server with Ctrl+C. If you already have a Playwright server,
+use its WebSocket URL for `PLAYWRIGHT_WS_ENDPOINT` or `ws_endpoint`.
+Both settings require the Playwright protocol. For Chrome DevTools Protocol
+(CDP) endpoints, use `chromium()->connectOverCDP()` in Playwright PHP.
 
 ## Run PHPUnit in a container
 
@@ -37,13 +39,14 @@ image and server command as above.
 Alternatively, select a [configured test browser](configuration.md#test_browser).
 
 ```yaml
-# config/packages/test/playwright.yaml
-playwright:
-    test_browser: remote
-    browsers:
-        remote:
-            type: chromium
-            ws_endpoint: 'ws://browser:3000/'
+# config/packages/playwright.yaml
+when@test:
+    playwright:
+        test_browser: remote
+        browsers:
+            remote:
+                type: chromium
+                ws_endpoint: 'ws://browser:3000/'
 ```
 
 `PLAYWRIGHT_WS_ENDPOINT` overrides the configured endpoint. The registry

@@ -22,10 +22,11 @@ A path is prefixed with the `base_url` configuration. An absolute URL is visited
 the `intercepted_hosts`:
 
 ```yaml
-# config/packages/test/playwright.yaml
-playwright:
-    base_url: 'http://shop.example.test'
-    intercepted_hosts: ['shop.example.test', 'admin.example.test']
+# config/packages/playwright.yaml
+when@test:
+    playwright:
+        base_url: 'http://shop.example.test'
+        intercepted_hosts: ['shop.example.test', 'admin.example.test']
 ```
 
 ```php

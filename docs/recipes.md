@@ -4,16 +4,25 @@ Common patterns and solutions for specific testing needs.
 
 ## Configure Playwright per Environment
 
-You may want different timeout or `slowmo` settings in CI vs local development.
+Set a default delay of zero and choose the browser that `PlaywrightTestCase` launches.
 
 ```yaml
-# config/packages/test/playwright.yaml
-playwright:
-  browsers:
-    default:
-      # Local: headless off, slowmo on
-      headless: '%env(bool:default:false:PLAYWRIGHT_HEADLESS)%'
-      slowmo_ms: '%env(int:default:0:PLAYWRIGHT_SLOWMO)%'
+# config/packages/playwright.yaml
+when@test:
+    parameters:
+        env(PLAYWRIGHT_SLOWMO): '0'
+
+    playwright:
+        test_browser: default
+        browsers:
+            default:
+                slowmo_ms: '%env(int:PLAYWRIGHT_SLOWMO)%'
+```
+
+To watch a local run with a 250 ms delay between actions, run the following command.
+
+```sh
+PLAYWRIGHT_HEADLESS=false PLAYWRIGHT_SLOWMO=250 vendor/bin/phpunit
 ```
 
 ## Caching Responses
@@ -60,29 +69,31 @@ public function testWithStorageState(): void
 }
 ```
 
-## Testing Mobile Viewports
+## Testing a narrow viewport
 
-You can configure a specific browser for mobile testing in your `playwright.yaml`.
+Select WebKit for `PlaywrightTestCase` and set the page size before visiting the application.
 
 ```yaml
-playwright:
-  browsers:
-    iphone:
-      type: 'webkit'
-      args:
-        - '--viewport-width=390'
-        - '--viewport-height=844'
+# config/packages/playwright.yaml
+when@test:
+    playwright:
+        test_browser: webkit
+        browsers:
+            webkit:
+                type: webkit
 ```
 
-Then in your test:
-
 ```php
-public function testMobileLayout(): void
+use Playwright\Symfony\Test\PlaywrightTestCase;
+
+final class MobileLayoutTest extends PlaywrightTestCase
 {
-    // Use the page helper to set viewport at runtime
-    $this->getPage()->setViewportSize(390, 844);
-    $this->visit('/');
-    
-    $this->assertSelectorVisible('.mobile-menu');
+    public function testMobileLayout(): void
+    {
+        $this->getPage()->setViewportSize(390, 844);
+        $this->visit('/');
+
+        $this->assertSelectorVisible('.mobile-menu');
+    }
 }
 ```

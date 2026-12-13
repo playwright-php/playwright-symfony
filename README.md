@@ -22,6 +22,8 @@ composer require --dev playwright-php/playwright-symfony
 vendor/bin/playwright-install --browsers
 ```
 
+To [run Chromium in a separate container](docs/remote-browser.md), omit `--browsers` on the PHP host.
+
 Requirements:
 
 - PHP 8.2+
@@ -38,13 +40,14 @@ return [
 ];
 ```
 
-The bundle works without additional configuration. To change the base URL or intercepted hosts:
+The bundle works without additional configuration. Use `when@test` to customize the base URL and intercepted hosts for tests.
 
 ```yaml
-# config/packages/test/playwright.yaml
-playwright:
-    base_url: 'http://localhost'
-    intercepted_hosts: ['localhost', '127.0.0.1']
+# config/packages/playwright.yaml
+when@test:
+    playwright:
+        base_url: 'http://shop.example.test'
+        intercepted_hosts: ['shop.example.test', 'admin.example.test']
 ```
 
 ## Quick Start

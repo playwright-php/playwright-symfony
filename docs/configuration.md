@@ -1,27 +1,33 @@
 # Configuration Reference
 
-The bundle is highly configurable via `config/packages/test/playwright.yaml`.
+Configure the bundle in `config/packages/playwright.yaml`. When the bundle is
+registered only in `test`, wrap its configuration in `when@test` so Symfony
+can load the same file in other environments.
 
-## Default Configuration
+To see the options supported by your installed version, run
+`php bin/console config:dump-reference playwright --env=test`.
+
+## Example configuration
 
 ```yaml
-# config/packages/test/playwright.yaml
-playwright:
-  enabled: true
-  debug: '%kernel.debug%'
-  default_browser: 'default'
-  base_url: 'http://localhost'
-  intercepted_hosts:
-    - 'localhost'
-    - '127.0.0.1'
-    - 'testapp.local'
+# config/packages/playwright.yaml
+when@test:
+    playwright:
+        enabled: true
+        debug: '%kernel.debug%'
+        test_browser: default
+        base_url: 'http://localhost'
+        intercepted_hosts:
+            - 'localhost'
+            - '127.0.0.1'
+            - 'testapp.local'
 
-  browsers:
-    default:
-      type: 'chromium'
-      headless: true
-      timeout_ms: 30000
-      slowmo_ms: 0
+        browsers:
+            default:
+                type: 'chromium'
+                headless: true
+                timeout_ms: 30000
+                slowmo_ms: 0
 ```
 
 ## Options
@@ -102,14 +108,16 @@ These options require `playwright-php/playwright:^1.6`.
 Configures how static assets are served during in-process tests.
 
 ```yaml
-playwright:
-  assets:
-    public_roots:
-      - '%kernel.project_dir%/public'
-    prefixes:
-      - '/assets'
-      - '/build'
-    disable_cache: true
+# config/packages/playwright.yaml
+when@test:
+    playwright:
+        assets:
+            public_roots:
+                - '%kernel.project_dir%/public'
+            prefixes:
+                - '/assets'
+                - '/build'
+            disable_cache: true
 ```
 
 | Key             | Description                                     |
