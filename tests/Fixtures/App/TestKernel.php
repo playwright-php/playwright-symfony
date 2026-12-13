@@ -195,6 +195,9 @@ class TestKernel extends BaseKernel
             ->controller([Controller\EchoController::class, 'handle'])
             ->methods(['GET', 'POST']);
 
+        $routes->add('request_echo', '/request/echo')
+            ->controller([Controller\RequestEchoController::class, 'echo']);
+
         $routes->add('redirect_demo', '/redirect')
             ->controller([Controller\RedirectController::class, 'go']);
 

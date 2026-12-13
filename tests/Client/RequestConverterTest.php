@@ -19,6 +19,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Playwright\Symfony\Client\RequestConverter;
 use Playwright\Symfony\Tests\Fixtures\MockRequest;
+use Symfony\Component\BrowserKit\Request as BrowserKitRequest;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 #[CoversClass(RequestConverter::class)]
@@ -455,5 +456,56 @@ class RequestConverterTest extends TestCase
         self::assertSame('page=2&sort=name', $symfony->getQueryString());
         self::assertSame('https://example.test/list?page=2&sort=name', $symfony->getUri());
         self::assertSame('2', $symfony->query->get('page'));
+    }
+
+    public function testBrowserKitRequestIsBuiltOnTopOfTheNavigation(): void
+    {
+        $converter = new RequestConverter();
+        $navigation = new MockRequest(
+            url: 'https://second.example.test/items?page=2',
+            headers: ['cookie' => 'sid=abc', 'accept' => 'text/html', 'accept-language' => 'fr'],
+        );
+        $request = new BrowserKitRequest(
+            'https://second.example.test/items?page=2',
+            'POST',
+            ['item' => ['name' => 'probe', 'tags' => ['a', 'b']]],
+            server: ['HTTP_ACCEPT' => 'application/json', 'HTTP_X_CUSTOM' => 'one'],
+        );
+
+        $symfony = $converter->convertBrowserKitRequest($request, $navigation);
+
+        self::assertSame('POST', $symfony->getMethod());
+        self::assertSame('https://second.example.test/items?page=2', $symfony->getUri());
+        self::assertSame(['item' => ['name' => 'probe', 'tags' => ['a', 'b']]], $symfony->request->all());
+        self::assertSame(['sid' => 'abc'], $symfony->cookies->all());
+        // the server parameters of the BrowserKit request win over the browser's headers
+        self::assertSame('application/json', $symfony->headers->get('accept'));
+        self::assertSame('one', $symfony->headers->get('x-custom'));
+        self::assertSame('fr', $symfony->headers->get('accept-language'));
+    }
+
+    public function testBrowserKitUploadsBecomeTestFiles(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'pw_upload_');
+        self::assertIsString($path);
+        file_put_contents($path, 'a,b');
+
+        try {
+            $converter = new RequestConverter();
+            $request = new BrowserKitRequest('http://localhost/upload', 'POST', files: [
+                'report' => new UploadedFile($path, 'report.csv', 'text/csv'),
+            ]);
+
+            $symfony = $converter->convertBrowserKitRequest($request, new MockRequest(url: 'http://localhost/upload'));
+
+            $report = $symfony->files->get('report');
+            self::assertInstanceOf(UploadedFile::class, $report);
+            self::assertSame('report.csv', $report->getClientOriginalName());
+            self::assertSame('text/csv', $report->getClientMimeType());
+            // valid only as a test file: it was not uploaded through PHP
+            self::assertTrue($report->isValid());
+        } finally {
+            @unlink($path);
+        }
     }
 }

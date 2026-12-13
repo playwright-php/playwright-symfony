@@ -7,6 +7,10 @@ Before 1.0, breaking changes are released in minor versions.
 
 ## [Unreleased]
 
+### Fixed
+
+- `request()`, `jsonRequest()`, `xmlHttpRequest()`, `back()`, `forward()` and `reload()` send the request they are given, with its method, parameters, files, body, server parameters and host, instead of a GET of its path on `base_url` (#94).
+
 ## [0.13.0] - 2026-12-18
 
 ### Added
