@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Playwright\Symfony\Tests\Functional;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use Playwright\Symfony\Diagnostics\RequestJournal;
 use Playwright\Symfony\Test\PlaywrightTestCase;
 use Playwright\Symfony\Tests\Fixtures\App\TestKernel;
 use Symfony\Component\HttpKernel\KernelInterface;
@@ -133,9 +134,6 @@ final class RedirectTest extends PlaywrightTestCase
         self::assertSame(['error' => 'Maximum redirect count exceeded', 'url' => null], $result['limit']['rejected']);
     }
 
-    /**
-     * @return iterable<string, array{int}>
-     */
     public function testRedirectIsNotFollowedWhenTheClientIsToldNotTo(): void
     {
         static::getPlaywrightClient()->followRedirects(false);
@@ -150,13 +148,23 @@ final class RedirectTest extends PlaywrightTestCase
         self::assertNotNull($response);
         self::assertSame(302, $response->getStatusCode());
         self::assertSame('/hello', $response->headers->get('location'));
+
+        $journal = static::getContainer()->get(RequestJournal::class);
+        $id = $response->headers->get(RequestJournal::RESPONSE_HEADER);
+        self::assertNotNull($id);
+        self::assertSame('/hello', $journal->match($id, 302)->redirectTo);
+
+        // The empty page used to stop the browser is not the kernel's 302.
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('explicit request ID');
+        $journal->documentId($page);
     }
 
     public function testStoppedRedirectCanBeFollowedOneHopAtATime(): void
     {
         static::getPlaywrightClient()->followRedirects(false);
 
-        $this->visit('/redirect?status=302&hops=1');
+        $page = $this->visit('/redirect?status=302&hops=1');
         static::getPlaywrightClient()->followRedirect();
 
         self::assertSame(302, $this->getLastResponse()?->getStatusCode());
@@ -167,6 +175,9 @@ final class RedirectTest extends PlaywrightTestCase
         self::assertSame(200, $this->getLastResponse()?->getStatusCode());
         self::assertSame($this->getBaseUrl().'/hello', $this->getPage()->url());
         $this->assertPageContains('hello from app');
+
+        $journal = static::getContainer()->get(RequestJournal::class);
+        self::assertSame($page->url(), $journal->match($journal->documentId($page), 200)->uri);
     }
 
     public function testFollowRedirectFailsWhenTheBrowserWasNotStopped(): void

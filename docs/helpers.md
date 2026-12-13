@@ -826,6 +826,13 @@ After `visit()` or `followRedirect()`, use `$journal->documentId($page)`
 to identify the final main response for that page. With one page, the page
 argument is optional. A later iframe load or direct browser navigation
 invalidates this selection. Read the ID from the relevant response instead.
+
+With `followRedirects(false)`, Symfony returns a redirect and the client
+shows an empty page to stop the browser. Until `followRedirect()` reaches
+the final document, `documentId($page)` throws a `LogicException`. Inspect
+the redirect with `$this->getLastResponse()` and use its
+`RequestJournal::RESPONSE_HEADER` value to match the redirect in the journal.
+
 The journal requires the bundle in the in-process `test` kernel. A separate
 HTTP server cannot provide this kernel's history.
 
