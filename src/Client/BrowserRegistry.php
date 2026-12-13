@@ -281,6 +281,8 @@ class BrowserRegistry implements BrowserSessionInterface
         $args = $this->launchOptions['args'] ?? null;
         $wsEndpoint = $this->launchOptions['wsEndpoint'] ?? null;
 
+        // PlaywrightTestCase controls trace retention per test. Automatic tracing
+        // would try to save a second trace when closing each context.
         return new PlaywrightConfig(
             nodePath: $base->nodePath,
             minNodeVersion: $base->minNodeVersion,
@@ -294,10 +296,6 @@ class BrowserRegistry implements BrowserSessionInterface
             downloadsDir: $base->downloadsDir,
             videosDir: $base->videosDir,
             screenshotDir: $base->screenshotDir,
-            tracingEnabled: $base->tracingEnabled,
-            traceDir: $base->traceDir,
-            traceScreenshots: $base->traceScreenshots,
-            traceSnapshots: $base->traceSnapshots,
             proxy: $base->proxy,
             logger: $base->logger,
             executablePath: $base->executablePath,
