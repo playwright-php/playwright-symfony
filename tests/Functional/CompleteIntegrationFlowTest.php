@@ -34,8 +34,17 @@ use Playwright\Symfony\Tests\Fixtures\App\Service\UserRepository;
 #[Group('integration')]
 final class CompleteIntegrationFlowTest extends PlaywrightTestCase
 {
+    public function testTemplateOverride(): void
+    {
+        $this->overrideTemplate('profile/profile.html.twig', '<main>Custom profile</main>');
+        $this->authenticate('testuser');
+        $this->visit('/profile');
+        $this->assertPageContains('Custom profile');
+    }
+
     public function testReplacementAndRequestJournal(): void
     {
+        $this->captureTemplateVariables();
         $repository = new UserRepository();
         self::assertSame($repository, $this->replaceService(UserRepository::class, $repository));
         self::assertSame($repository, static::getContainer()->get(UserRepository::class));
@@ -45,6 +54,10 @@ final class CompleteIntegrationFlowTest extends PlaywrightTestCase
         $this->authenticate('testuser');
         $this->visit('/profile');
         $this->assertPageContains('Test User');
+        $this->assertTemplateRendered('profile/profile.html.twig', 1);
+        $this->assertTemplateRendered('base.html.twig');
+        $this->assertTemplateRendered('profile/login.html.twig', 0);
+        $this->assertTemplateVariable('profile/profile.html.twig', 'user', $repository->findByUsername('testuser'));
         self::assertSame(200, $journal->since($offset)[0]->status);
     }
 

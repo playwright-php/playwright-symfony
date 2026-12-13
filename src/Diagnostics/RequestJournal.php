@@ -16,6 +16,7 @@ namespace Playwright\Symfony\Diagnostics;
 
 use Playwright\Network\ResponseInterface;
 use Playwright\Page\PageInterface;
+use Playwright\Symfony\Diagnostics\Twig\RenderExtension;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
@@ -38,7 +39,7 @@ final class RequestJournal implements EventSubscriberInterface
     /** @var \WeakMap<PageInterface, string|null> */
     private \WeakMap $documents;
 
-    public function __construct()
+    public function __construct(private readonly ?RenderExtension $templates = null)
     {
         $this->documents = new \WeakMap();
     }
@@ -179,6 +180,7 @@ final class RequestJournal implements EventSubscriberInterface
     {
         $this->requests = [];
         $this->positions = [];
+        $this->templates?->clear();
         $this->documents = new \WeakMap();
     }
 }

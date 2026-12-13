@@ -18,6 +18,7 @@ use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\TestCase;
 use Playwright\Symfony\DependencyInjection\PlaywrightExtension;
 use Playwright\Symfony\Diagnostics\RequestJournal;
+use Playwright\Symfony\Diagnostics\Twig\RenderExtension;
 use Playwright\Symfony\PlaywrightSymfonyBundle;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 
@@ -55,9 +56,12 @@ class BundleIntegrationTest extends TestCase
     public function testProductionDoesNotRegisterTestInstrumentation(): void
     {
         $this->container->setParameter('kernel.environment', 'prod');
+        $this->container->setParameter('kernel.bundles', ['TwigBundle' => \Symfony\Bundle\TwigBundle\TwigBundle::class]);
         $this->extension->load([[]], $this->container);
 
         self::assertFalse($this->container->hasDefinition(RequestJournal::class));
+        self::assertFalse($this->container->hasDefinition(RenderExtension::class));
+        self::assertFalse($this->container->hasDefinition('playwright.template_overrides'));
     }
 
     public function testExtensionLoadsWithClientConfigurations(): void

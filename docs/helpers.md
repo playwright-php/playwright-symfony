@@ -838,6 +838,52 @@ in ordinary Symfony `WebTestCase` tests. Subrequests and responses returned
 before the journal starts have no journal ID. A separate HTTP server cannot
 populate the journal in PHPUnit's kernel.
 
+With TwigBundle installed, call `$this->overrideTemplate('profile.html.twig', '<main>Test profile</main>')`
+before rendering. The in-memory loader belongs to the current test kernel.
+Subsequent tests use their own kernel and the original templates.
+
+## Twig render assertions
+
+With TwigBundle enabled, the `test` kernel records template names and counts,
+including layouts and includes. By default assertions use the main response
+returned by the primary client's `visit()` or `followRedirect()`. Scripts,
+fetch requests and other clients leave this selection unchanged. For another
+client's page, pass `requestId: $journal->documentId($otherPage)`. Use an explicit request ID
+when direct navigation or an iframe has invalidated the page selection.
+
+Enable variable capture before the request. The test retains the captured
+values until the journal is cleared or the test kernel is discarded.
+
+```php
+use Playwright\Symfony\Test\PlaywrightTestCase;
+
+final class GreetingTest extends PlaywrightTestCase
+{
+    public function testGreeting(): void
+    {
+        $this->captureTemplateVariables();
+
+        $this->visit('/twig');
+
+        $this->assertTemplateRendered('assetmapper/demo.html.twig', count: 1);
+        $this->assertTemplateRendered('profile/login.html.twig', count: 0);
+        $this->assertTemplateVariable('assetmapper/demo.html.twig', 'title', 'Twig Template Demo');
+    }
+}
+```
+
+An unknown request ID fails even for a count of zero. For a template rendered
+more than once, specify a zero-based `occurrence` in `assertTemplateVariable()`.
+For example, `occurrence: 1` selects the second entry in that request.
+
+Variables are compared strictly. A missing variable differs from a variable
+set to `null`. Scalar values are captured at entry. Objects retain their
+identity, so later mutations remain visible. The collector skips framework
+keys `app`, `this`, `computed`, `outerScope` and `outerBlocks`. A template entry
+can be recorded even if the render later throws. Use a browser assertion to
+check what the user sees. A separate HTTP server cannot supply this test
+kernel's render history.
+
 ## Next Steps
 
 - Explore [Configuration Options](configuration.md)

@@ -16,6 +16,7 @@ use Playwright\Symfony\Asset\AssetMapperProxy;
 use Playwright\Symfony\Asset\FilesystemProxy;
 use Playwright\Symfony\Client\Interception\AssetServer;
 use Playwright\Symfony\Diagnostics\RequestJournal;
+use Playwright\Symfony\Diagnostics\Twig\RenderExtension;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
@@ -49,6 +50,20 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
         return;
     }
 
+    $bundles = $builder->hasParameter('kernel.bundles') ? $builder->getParameter('kernel.bundles') : [];
+    if (isset($bundles['TwigBundle'])) {
+        $services->set(RenderExtension::class)
+            ->autoconfigure(false)
+            ->public()
+            ->tag('twig.extension');
+
+        $services->set('playwright.template_overrides', Twig\Loader\ArrayLoader::class)
+            ->autoconfigure(false)
+            ->public()
+            ->tag('twig.loader', ['priority' => 100]);
+    }
+
     $services->set(RequestJournal::class)
+        ->arg('$templates', service(RenderExtension::class)->nullOnInvalid())
         ->public();
 };
