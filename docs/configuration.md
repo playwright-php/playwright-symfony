@@ -118,5 +118,26 @@ Configuration can be overridden at runtime using environment variables:
 - `PLAYWRIGHT_HEADLESS`: `true` or `false`.
 - `PLAYWRIGHT_REUSE_BROWSER`: `false`, `0`, `off` or `no` stops the browser after each test class. Any other value keeps the default: one browser serves the whole PHP process and stops on PHP shutdown. Contexts are closed after every test either way.
 - `PLAYWRIGHT_CHANNEL`: Chromium channel, such as `chrome` or `msedge`, for `PlaywrightTestCase` and `BrowserRegistry::fromEnvironment()`. Falls back to `PW_CHANNEL` when unset. The selected browser must be installed separately.
-- `PLAYWRIGHT_WS_ENDPOINT`: WebSocket endpoint for remote browsers in `PlaywrightTestCase` and `BrowserRegistry::fromEnvironment()`. The registry prefers this variable and falls back to `PW_WS_ENDPOINT` when unset or empty; the Playwright library's `PlaywrightConfigBuilder::fromEnv()` gives `PW_WS_ENDPOINT` precedence.
+- `PLAYWRIGHT_WS_ENDPOINT`: Playwright server WebSocket endpoint for `PlaywrightTestCase` and `BrowserRegistry::fromEnvironment()`. The registry prefers this variable and falls back to `PW_WS_ENDPOINT` when unset or empty; the Playwright library's `PlaywrightConfigBuilder::fromEnv()` gives `PW_WS_ENDPOINT` precedence.
 - `PLAYWRIGHT_BASE_URL`: Override the default base URL.
+
+## Run the browser in a separate container
+
+Run a [Playwright server](https://playwright.dev/docs/docker#remote-connection) on the private container network.
+Keep Node.js and the Playwright npm package in the PHP container for the bridge. Match the Playwright client
+and server major and minor versions. Browser binaries and system dependencies belong in the browser container.
+
+Use the server's Playwright WebSocket URL when running `PlaywrightTestCase`:
+
+```bash
+PLAYWRIGHT_WS_ENDPOINT=ws://browser:3000 vendor/bin/phpunit tests/E2E
+```
+
+For an autowired browser context, set `playwright.browsers.<name>.ws_endpoint` in the test configuration instead.
+Requests to `intercepted_hosts` still go through the local Symfony Kernel. For other hosts, use an address
+reachable from the browser container.
+
+A Chromium DevTools URL, such as one from a running [virtual browser](https://cloudbrowser.tv/virtual-browser#virtual-browser-automation),
+uses CDP. The bundle's `ws_endpoint` and `PLAYWRIGHT_WS_ENDPOINT` settings expect the Playwright protocol.
+To attach directly to Chromium in a standalone PHP script, use
+[`chromium()->connectOverCDP()`](https://playwright-php.dev/guide/browser/external-browsers).
