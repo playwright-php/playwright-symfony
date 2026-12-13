@@ -91,16 +91,22 @@ class PlaywrightExtensionTest extends TestCase
         $this->assertTrue($this->container->isCompiled());
     }
 
-    public function testContainerCompilesWhenEnabled(): void
+    public function testCompiledContainerKeepsNamedBrowserContextsPublic(): void
     {
         $this->container->setParameter('kernel.project_dir', __DIR__);
         $this->container->setParameter('kernel.debug', false);
 
-        $this->extension->load([['enabled' => true]], $this->container);
+        $this->extension->load([[
+            'browsers' => ['mobile' => ['type' => 'firefox']],
+        ]], $this->container);
 
         $this->container->compile();
 
-        $this->assertTrue($this->container->isCompiled());
+        $this->assertTrue($this->container->getAlias('playwright.browser')->isPublic());
+        foreach (['playwright.browser.default', 'playwright.browser.mobile'] as $id) {
+            $this->assertTrue($this->container->getDefinition($id)->isPublic());
+            $this->assertFalse($this->container->initialized($id));
+        }
     }
 
     public function testGetAlias(): void

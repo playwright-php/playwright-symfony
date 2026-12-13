@@ -124,14 +124,14 @@ final class PlaywrightExtension extends Extension
                 new Reference($serviceId.'.config'),
             ]);
 
-            $container->setDefinition($serviceId, $browserContextDef);
+            $container->setDefinition($serviceId, $browserContextDef)->setPublic(true);
             $browserServiceIds[$name] = $serviceId;
 
             $this->registerAutowiredBrowserAlias($container, $name, $serviceId);
         }
 
         if (isset($browserServiceIds[$defaultBrowser])) {
-            $container->setAlias('playwright.browser', $browserServiceIds[$defaultBrowser])->setPublic(false);
+            $container->setAlias('playwright.browser', $browserServiceIds[$defaultBrowser])->setPublic(true);
             $container->setAlias(BrowserContextInterface::class, $browserServiceIds[$defaultBrowser])->setPublic(false);
         }
     }
