@@ -20,6 +20,7 @@ Symfony Kernel.
 
 - [Getting Started](getting-started.md): Installation and setup.
 - [Configuration](configuration.md): Full reference of bundle options.
+- [Run Chromium in a separate container](remote-browser.md)
 - [Testing Guide](usage.md): How to write and run tests.
 - [DomCrawler Integration](dom-crawler.md): Deep dive into the Crawler/Playwright bridge.
 - [Performance Optimization](performance.md): Understanding the shared browser architecture.

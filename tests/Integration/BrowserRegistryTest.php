@@ -18,6 +18,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Playwright\Configuration\PlaywrightConfig;
 use Playwright\Exception\PlaywrightException;
+use Playwright\PlaywrightFactory;
 use Playwright\Symfony\Client\BrowserRegistry;
 
 /**
@@ -26,6 +27,28 @@ use Playwright\Symfony\Client\BrowserRegistry;
 #[CoversClass(BrowserRegistry::class)]
 class BrowserRegistryTest extends TestCase
 {
+    public function testRegistryUsesTheBrowserAtTheConfiguredEndpoint(): void
+    {
+        $client = PlaywrightFactory::create();
+        try {
+            $server = $client->launchServer('chromium', [
+                'host' => '127.0.0.1',
+                'args' => ['--user-agent=RemoteRegistryTest'],
+            ]);
+            $registry = new BrowserRegistry(launchOptions: ['wsEndpoint' => $server->wsEndpoint()]);
+            try {
+                $page = $registry->getPage();
+                $this->assertNotNull($page);
+                $this->assertSame('RemoteRegistryTest', $page->evaluate('() => navigator.userAgent'));
+            } finally {
+                $registry->stop();
+                $server->close();
+            }
+        } finally {
+            $client->close();
+        }
+    }
+
     public function testStartPassesConfiguredChannelToPlaywright(): void
     {
         $browser = new BrowserRegistry(launchOptions: ['channel' => 'missing-channel-for-regression-test']);

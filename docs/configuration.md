@@ -59,6 +59,8 @@ auto-detected. Can be overridden per browser.
 
 ### `test_browser`
 
+See [Remote browser](remote-browser.md) for a container example using `ws_endpoint`.
+
 **Type**: `string|null` | **Default**: `null`
 
 Name of a `browsers` entry that `PlaywrightTestCase` launches, with the environment variables below on top; when `null`, the test case reads the environment variables only. With it, a failed test keeps a screenshot in that entry's `screenshot_dir` and, when `tracing.enabled`, its trace in `tracing.dir` (or the screenshot directory); a passing test keeps neither, and `videos_dir` records every test.
