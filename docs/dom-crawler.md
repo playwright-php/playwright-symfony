@@ -1,7 +1,6 @@
 # DomCrawler Integration
 
-The Playwright Symfony bundle provides full support for Symfony's `DomCrawler` component. This allows you to use the
-familiar selection and extraction API from `WebTestCase` while driving a real, JavaScript-enabled browser.
+Use Symfony's `DomCrawler` selection and extraction API from `WebTestCase` while driving a real, JavaScript-enabled browser.
 
 ## How it Works
 
@@ -40,8 +39,10 @@ public function testNavigationWithDomCrawler(): void
 
 ## Form Handling
 
-Interacting with complex forms is simplified by the `DomCrawler` integration. It handles all input types, including
-selects, checkboxes, and file uploads.
+Use `submit()` for text inputs, selects and checkboxes. For file inputs, use the page locator's
+`setInputFiles()` directly. DomCrawler's `upload()` followed by `submit()` can fail before the request
+leaves the page. Even a successful submission can arrive empty under kernel interception.
+See [Check uploaded file contents](recipes.md#check-uploaded-file-contents).
 
 ```php
 public function testFormSubmission(): void
