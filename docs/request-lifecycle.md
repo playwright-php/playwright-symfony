@@ -1,7 +1,9 @@
 # Which requests reach Symfony?
 
 A browser visit and a page's `fetch()` can run inside your test kernel.
-`$page->request()` sends HTTP over the network, even for an intercepted host.
+`$page->request()` returns the API client. A call such as
+`$page->request()->get($url)` sends HTTP over the network, even for an
+intercepted host.
 Only main requests handled by the test kernel appear in the
 [request journal](helpers.md#kernel-requests-and-test-services).
 
