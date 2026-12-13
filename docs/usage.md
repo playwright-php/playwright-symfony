@@ -52,6 +52,21 @@ $this->getPage()->locator('button.btn-primary')->click();
 $this->getPage()->waitForSelector('.success-message');
 ```
 
+## BrowserKit Requests
+
+The client also takes BrowserKit requests, as `KernelBrowser` does:
+
+```php
+$client = static::getPlaywrightClient();
+
+$client->request('POST', '/login', ['_username' => 'alice', '_password' => 'secret']);
+$client->jsonRequest('PATCH', 'http://admin.example.test/api/orders/42', ['status' => 'shipped']);
+```
+
+The browser navigates to the URI, and the kernel handles that navigation as the BrowserKit request: with its method,
+parameters, files, body and server parameters. The browser itself sends a GET, and that is what a test route sees. As
+with `visit()`, a host that is not one of the `intercepted_hosts` throws an `InvalidArgumentException`.
+
 ## Built-in Assertions
 
 `PlaywrightTestCase` includes several helper assertions to make your tests cleaner.

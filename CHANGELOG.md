@@ -35,6 +35,7 @@ Before 1.0, breaking changes are released in minor versions.
 - Multipart parsing keeps the trailing newlines of file and field values (#71).
 - `PlaywrightTestCase` can apply the `playwright.browsers` configuration, through `test_browser`; a class whose kernel names another test browser gets its own browser instead of reusing the running one (#77).
 - With `test_browser`, `PlaywrightTestCase` keeps a screenshot in `screenshot_dir` and the trace in `tracing.dir` of a failed test, and records videos in `videos_dir`; a passing test keeps no screenshot and drops its trace (#80).
+- `request()`, `jsonRequest()`, `xmlHttpRequest()`, `back()`, `forward()` and `reload()` send the request they are given, with its method, parameters, files, body, server parameters and host, instead of a GET of its path on `base_url` (#94).
 
 ## [0.12.0] - 2026-11-06
 
