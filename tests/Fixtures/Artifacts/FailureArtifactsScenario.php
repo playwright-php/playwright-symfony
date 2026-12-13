@@ -21,7 +21,7 @@ use Playwright\Symfony\Tests\Fixtures\App\TestBrowserArtifactsKernel;
 use Symfony\Component\HttpKernel\KernelInterface;
 
 /**
- * Run in a PHPUnit subprocess by FailureArtifactsTest: one passing and two failing tests, whose
+ * Run in a PHPUnit subprocess by FailureArtifactsTest: one passing and four failing tests, whose
  * artifacts land under PLAYWRIGHT_ARTIFACTS_DIR. Not named *Test, so no suite collects it.
  */
 final class FailureArtifactsScenario extends PlaywrightTestCase
@@ -41,7 +41,9 @@ final class FailureArtifactsScenario extends PlaywrightTestCase
 
     #[TestWith(['cart'], 'cart/add')]
     #[TestWith(['cart'], 'cart add')]
-    public function testFails(string $item): void
+    #[TestWith([], 'first')]
+    #[TestWith([], 'second')]
+    public function testFails(string $item = 'default'): void
     {
         $this->visit('/hello');
         self::fail('Fails on purpose for '.$item);

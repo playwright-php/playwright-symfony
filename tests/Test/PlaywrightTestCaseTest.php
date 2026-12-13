@@ -539,6 +539,17 @@ class PlaywrightTestCaseTest extends TestCase
         $this->assertSame(2, $this->browser->sessionCount, 'Both classes should get their session from the same browser');
     }
 
+    public function testArtifactPathsKeepDistinctTestNamesAndSkipEmptyDirectories(): void
+    {
+        $path = new \ReflectionMethod(PlaywrightTestCase::class, 'artifactPath');
+        $first = new ConcretePlaywrightTestCase('testCafé');
+        $second = new ConcretePlaywrightTestCase('testCafè');
+
+        $this->assertNotSame($path->invoke($first, 'shots', 0, 'png'), $path->invoke($second, 'shots', 0, 'png'));
+        $this->assertNull($path->invoke($first, '', 0, 'png'));
+        $this->assertNull($path->invoke($first, '', 0, 'zip'));
+    }
+
     public function testClientBrowserAndBaseUrlPropertiesAreRemoved(): void
     {
         $class = new \ReflectionClass(PlaywrightTestCase::class);

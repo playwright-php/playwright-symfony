@@ -49,8 +49,8 @@ final class FailureArtifactsTest extends TestCase
 
         $screenshots = $this->files('screenshots');
         $traces = $this->files('traces');
-        self::assertCount(2, $screenshots);
-        self::assertCount(3, $this->files('videos'));
+        self::assertCount(4, $screenshots);
+        self::assertCount(5, $this->files('videos'));
         self::assertSame(str_replace('.png', '.zip', $screenshots), $traces);
         foreach ($traces as $trace) {
             self::assertStringStartsWith(self::SCENARIO.'Fails', $trace);
@@ -66,7 +66,7 @@ final class FailureArtifactsTest extends TestCase
         $this->runScenario(true);
 
         $traces = $this->files('traces');
-        self::assertCount(2, $traces);
+        self::assertCount(4, $traces);
         foreach ($traces as $trace) {
             self::assertStringStartsWith(self::SCENARIO.'Fails', $trace);
         }
@@ -97,7 +97,7 @@ final class FailureArtifactsTest extends TestCase
         $process->setTimeout(120);
         $process->run();
 
-        self::assertMatchesRegularExpression('/^Tests: 3, Assertions: \d+, Failures: 2\.$/m', $process->getOutput(), $process->getOutput().$process->getErrorOutput());
+        self::assertMatchesRegularExpression('/^Tests: 5, Assertions: \d+, Failures: 4\.$/m', $process->getOutput(), $process->getOutput().$process->getErrorOutput());
     }
 
     /**

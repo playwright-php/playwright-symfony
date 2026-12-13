@@ -214,21 +214,13 @@ abstract class PlaywrightTestCase extends WebTestCase
         }
 
         $failed = $this->status()->isFailure() || $this->status()->isError();
-        $id = static::class.'_'.$this->nameWithDataSet();
-        $name = preg_replace('/[^A-Za-z0-9._-]+/', '_', $id) ?? 'test';
-        if ($this->usesDataProvider() || \strlen($name) > 200) {
-            // Distinct data set names can produce the same filename after sanitizing.
-            $name = substr($name, 0, 200).'-'.substr(hash('sha256', $id), 0, 12);
-        }
         // a trace without its own directory goes next to the screenshots
         $traceDir = $config->traceDir ?? $config->getScreenshotDirectory();
 
         foreach ($sessions as $index => $session) {
-            $file = $name.(0 === $index ? '' : '-'.$index);
-
-            if ($failed && null !== $config->screenshotDir) {
+            if ($failed && null !== ($path = $this->artifactPath($config->screenshotDir, $index, 'png'))) {
                 try {
-                    $session->getPage()?->screenshot($config->screenshotDir.'/'.$file.'.png');
+                    $session->getPage()?->screenshot($path);
                 } catch (\Throwable) {
                     // A missing page or unwritable screenshot must not prevent saving the trace.
                 }
@@ -236,12 +228,27 @@ abstract class PlaywrightTestCase extends WebTestCase
 
             try {
                 if ($config->tracingEnabled) {
-                    $session->getContext()?->tracing()->stop($failed ? ['path' => $traceDir.'/'.$file.'.zip'] : []);
+                    $path = $failed ? $this->artifactPath($traceDir, $index, 'zip') : null;
+                    $session->getContext()?->tracing()->stop(null === $path ? [] : ['path' => $path]);
                 }
             } catch (\Throwable) {
                 // a session closed by the test, or a browser gone: nothing left to capture
             }
         }
+    }
+
+    private function artifactPath(?string $directory, int $session, string $extension): ?string
+    {
+        if (null === $directory || '' === $directory) {
+            return null;
+        }
+
+        // PHPUnit omits empty data sets from the display name. Hash the original identity before sanitizing.
+        $id = serialize([static::class, $this->name(), $this->dataName()]);
+        $name = preg_replace('/[^A-Za-z0-9._-]+/', '_', static::class.'_'.$this->nameWithDataSet()) ?? 'test';
+        $file = substr($name, 0, 200).'-'.substr(hash('sha256', $id), 0, 12);
+
+        return $directory.'/'.$file.(0 === $session ? '' : '-'.$session).'.'.$extension;
     }
 
     /**
