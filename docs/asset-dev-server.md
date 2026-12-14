@@ -18,22 +18,22 @@ keeps asset-heavy pages fast even in high-parallel Playwright suites.
 
 ## Configuration
 
-The asset server is configured under the `playwright.assets` section in `config/packages/test/playwright.yaml` (or the
-equivalent bundle config you load in your test environment):
+Configure the paths handled by the asset server under `playwright.assets`.
 
 ```yaml
-# config/packages/test/playwright.yaml
-playwright:
-  assets:
-    prefixes:
-      - '/assets'
-      - '/build'
-      - '/_framework/ux'
-      - '/custom'
-    public_roots:
-      - '%kernel.project_dir%/public'
-      - '%kernel.project_dir%/.legacy-static'
-    disable_cache: true
+# config/packages/playwright.yaml
+when@test:
+    playwright:
+        assets:
+            prefixes:
+                - '/assets'
+                - '/build'
+                - '/_framework/ux'
+                - '/custom'
+            public_roots:
+                - '%kernel.project_dir%/public'
+                - '%kernel.project_dir%/.legacy-static'
+            disable_cache: true
 ```
 
 ### Options

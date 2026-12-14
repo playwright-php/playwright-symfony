@@ -5,16 +5,16 @@ output quiet.
 
 ## Enabling Logs
 
-1. **Bundle config** (e.g. `config/packages/test/playwright.yaml`):
+Enable logging for the test environment.
 
 ```yaml
-playwright:
-  debug_logging: true
+# config/packages/playwright.yaml
+when@test:
+    playwright:
+        debug_logging: true
 ```
 
-2. **Environment override**: `PLAYWRIGHT_VERBOSE=1 vendor/bin/phpunit …`
-
-The environment variable always wins over configuration.
+For a single run, use `PLAYWRIGHT_VERBOSE=1 vendor/bin/phpunit`. This variable overrides the bundle setting.
 
 ## Log Channels & Levels
 

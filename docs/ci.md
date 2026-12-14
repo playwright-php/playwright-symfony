@@ -3,6 +3,8 @@
 Playwright Symfony is designed to run efficiently in CI environments. For GitHub Actions, we recommend using our
 official action to set up the environment.
 
+To run PHP and Chromium in separate containers, see [Remote browser](remote-browser.md).
+
 ## GitHub Actions
 
 The easiest way to set up Playwright in your GitHub workflows is by using the `playwright-php/setup-playwright`
