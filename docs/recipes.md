@@ -86,3 +86,55 @@ public function testMobileLayout(): void
     $this->assertSelectorVisible('.mobile-menu');
 }
 ```
+
+## Check uploaded file contents
+
+Use a separate HTTP server when the file contents matter. Under kernel interception,
+a file selected with `setInputFiles()` can reach Symfony with its original name, `UPLOAD_ERR_OK` and
+[**zero bytes**](https://github.com/playwright-php/playwright-symfony/issues/70).
+Check the bytes the server received, even when the browser shows the right filename.
+
+These are the bytes received for a 13-byte text file ending in a newline with Playwright JS 1.66.0.
+The XHR and `fetch()` columns use `FormData` from the form.
+
+| Request path | Native multipart submit | XMLHttpRequest | `fetch()` |
+|---|---:|---:|---:|
+| HTTP server, all three browsers | 13 | 13 | 13 |
+| Intercepted Chromium | 0 | 0 | 13 |
+| Intercepted Firefox | 13 | 13 | 13 |
+| Intercepted WebKit | 0 | 0 | 0 |
+
+An intentionally empty file also arrived as a named, zero-byte upload. The intercepted body alone cannot
+distinguish it from missing bytes. Leaving the input unselected produced no uploaded file.
+For an in-process check, [run the test in Firefox](getting-started.md).
+The Chromium `fetch()` result depends on how the client handles requests and can change.
+
+### Compare the server's SHA-256 digest
+
+Run your test application on `http://127.0.0.1:18870`. This example assumes `/upload` serves a multipart
+form with a file input named `file` and a submit button. After submission, the test endpoint renders
+`hash_file('sha256', $file->getPathname())` in `<output id="sha256">`, where `$file` is the received
+`UploadedFile`. Put a non-empty file at `Fixtures/upload.txt` next to the test.
+
+Use the base Playwright PHP test case here so the browser sends the request to the HTTP server.
+
+```php
+use Playwright\Testing\PlaywrightTestCase;
+
+final class UploadTest extends PlaywrightTestCase
+{
+    public function testServerReceivesTheFile(): void
+    {
+        $path = __DIR__.'/Fixtures/upload.txt';
+        self::assertGreaterThan(0, filesize($path));
+        $expected = hash_file('sha256', $path);
+
+        $this->page->goto('http://127.0.0.1:18870/upload');
+        $this->page->locator('input[name="file"]')->setInputFiles($path);
+        $this->page->locator('button[type="submit"]')->click();
+
+        $digest = $this->page->waitForSelector('#sha256');
+        self::assertSame($expected, $digest->textContent());
+    }
+}
+```
