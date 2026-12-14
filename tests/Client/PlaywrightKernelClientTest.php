@@ -519,8 +519,8 @@ class PlaywrightKernelClientTest extends TestCase
             true,
         );
 
-        $client->visit('/logged?token=secret');
-        $mock = new MockRequest(url: 'http://localhost/logged?token=secret', method: 'GET');
+        $client->visit('/logged');
+        $mock = new MockRequest(url: 'http://localhost/logged', method: 'GET');
         $this->page->triggerRequest($mock);
 
         self::assertTrue($logger->hasRecord('info', static function (array $context, string $message): bool {
@@ -553,8 +553,8 @@ class PlaywrightKernelClientTest extends TestCase
             false,
         );
 
-        $client->visit('/logged?token=secret');
-        $mock = new MockRequest(url: 'http://localhost/logged?token=secret', method: 'GET');
+        $client->visit('/logged');
+        $mock = new MockRequest(url: 'http://localhost/logged', method: 'GET');
         $this->page->triggerRequest($mock);
 
         self::assertFalse($logger->hasRecord('info'));

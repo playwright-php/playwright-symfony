@@ -819,8 +819,7 @@ An unknown ID, a status mismatch or a response from before the offset fails.
 Requests to the same URL can complete in any order. Inspect all main requests
 in completion order with `$journal->since($offset)`. The journal keeps metadata
 until cleared or the test kernel is discarded. Treat URIs, redirects and
-exception messages and traces as sensitive. The client omits query strings
-from its own logs.
+exception messages and traces as sensitive.
 
 After `visit()` or `followRedirect()`, use `$journal->documentId($page)`
 to identify the final main response for that page. With one page, the page
@@ -833,8 +832,11 @@ the final document, `documentId($page)` throws a `LogicException`. Inspect
 the redirect with `$this->getLastResponse()` and use its
 `RequestJournal::RESPONSE_HEADER` value to match the redirect in the journal.
 
-The journal requires the bundle in the in-process `test` kernel. A separate
-HTTP server cannot provide this kernel's history.
+In the `test` environment, the bundle adds an `X-Playwright-Symfony-Request`
+header to every main response recorded by the journal, including responses
+in ordinary Symfony `WebTestCase` tests. Subrequests and responses returned
+before the journal starts have no journal ID. A separate HTTP server cannot
+populate the journal in PHPUnit's kernel.
 
 ## Next Steps
 

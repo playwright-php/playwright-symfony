@@ -9,7 +9,7 @@ Before 1.0, breaking changes are released in minor versions.
 
 ### Added
 
-- Record main requests in `RequestJournal` and support `replaceService()` in `PlaywrightTestCase`.
+- In the `test` environment, `RequestJournal` adds an `X-Playwright-Symfony-Request` header to each recorded main response, including in `WebTestCase`. `PlaywrightTestCase` now supports `replaceService()`.
 - Retrieve browser contexts directly from the container with `playwright.browser` or `playwright.browser.<name>`.
 - Add auto-waiting `$this->expect()` assertions to `PlaywrightTestCase`, with PHPUnit assertion counting and tracing.
 - Reuse the same browser for every test class of a PHP process in `PlaywrightTestCase`, and reset the contexts after each test. The browser stops on PHP shutdown. Disable with `PLAYWRIGHT_REUSE_BROWSER=false` to get one browser per test class (#68).

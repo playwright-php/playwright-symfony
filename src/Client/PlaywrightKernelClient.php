@@ -23,7 +23,6 @@ use Playwright\Symfony\Cookie\CookieJar;
 use Playwright\Symfony\Diagnostics\RequestJournal;
 use Playwright\Symfony\Util\FormInteractor;
 use Playwright\Symfony\Util\XPathHelper;
-use Playwright\Transport\Sanitizer;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\TestBrowserToken;
@@ -963,6 +962,7 @@ class PlaywrightKernelClient extends AbstractBrowser
                 'method' => $symfonyRequest->getMethod(),
                 'uri' => $symfonyRequest->getUri(),
                 'exception' => $e::class,
+                'message' => $e->getMessage(),
             ], false);
 
             throw $e;
@@ -1048,11 +1048,6 @@ class PlaywrightKernelClient extends AbstractBrowser
         }
 
         if (null !== $this->logger) {
-            foreach (['url', 'uri'] as $key) {
-                if (is_string($context[$key] ?? null)) {
-                    $context[$key] = Sanitizer::sanitizeUrl(explode('?', $context[$key], 2)[0]);
-                }
-            }
             $this->logger->log($level, $message, $context);
         }
     }
