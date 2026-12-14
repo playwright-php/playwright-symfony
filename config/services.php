@@ -15,12 +15,14 @@ declare(strict_types=1);
 use Playwright\Symfony\Asset\AssetMapperProxy;
 use Playwright\Symfony\Asset\FilesystemProxy;
 use Playwright\Symfony\Client\Interception\AssetServer;
+use Playwright\Symfony\Diagnostics\RequestJournal;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
 use function Symfony\Component\DependencyInjection\Loader\Configurator\param;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 
-return static function (ContainerConfigurator $container): void {
+return static function (ContainerConfigurator $container, ContainerBuilder $builder): void {
     $services = $container->services()
         ->defaults()
             ->autowire()
@@ -42,4 +44,11 @@ return static function (ContainerConfigurator $container): void {
             param('playwright.asset_prefixes'),
             param('playwright.asset_dev_no_cache'),
         ]);
+
+    if ($builder->hasParameter('kernel.environment') && 'test' !== $builder->getParameter('kernel.environment')) {
+        return;
+    }
+
+    $services->set(RequestJournal::class)
+        ->public();
 };

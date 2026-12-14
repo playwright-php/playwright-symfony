@@ -783,6 +783,61 @@ class OrderFlowTest extends PlaywrightTestCase
 }
 ```
 
+## Kernel requests and test services
+
+Call `$this->replaceService(Inventory::class, $fake)` before the first visit.
+It returns the same object. Symfony rejects replacements after initialization.
+
+Read the request journal from the test container. Match a browser response
+to a completed request by ID, status and the start of the observation.
+
+```php
+use Playwright\Symfony\Diagnostics\RequestJournal;
+use Playwright\Symfony\Test\PlaywrightTestCase;
+
+final class ProfileTest extends PlaywrightTestCase
+{
+    public function testProfileRequest(): void
+    {
+        $page = $this->visit('/login');
+        $journal = static::getContainer()->get(RequestJournal::class);
+        $offset = $journal->count();
+
+        $response = $page->goto('http://localhost/profile');
+        self::assertNotNull($response);
+        $id = $response->headerValue(RequestJournal::RESPONSE_HEADER);
+        self::assertNotNull($id);
+
+        $record = $journal->match($id, $response->status(), $offset);
+        self::assertSame(200, $record->status);
+        self::assertNull($record->exception);
+    }
+}
+```
+
+An unknown ID, a status mismatch or a response from before the offset fails.
+Requests to the same URL can complete in any order. Inspect all main requests
+in completion order with `$journal->since($offset)`. The journal keeps metadata
+until cleared or the test kernel is discarded. Treat URIs, redirects and
+exception messages and traces as sensitive.
+
+After `visit()` or `followRedirect()`, use `$journal->documentId($page)`
+to identify the final main response for that page. With one page, the page
+argument is optional. A later iframe load or direct browser navigation
+invalidates this selection. Read the ID from the relevant response instead.
+
+With `followRedirects(false)`, Symfony returns a redirect and the client
+shows an empty page to stop the browser. Until `followRedirect()` reaches
+the final document, `documentId($page)` throws a `LogicException`. Inspect
+the redirect with `$this->getLastResponse()` and use its
+`RequestJournal::RESPONSE_HEADER` value to match the redirect in the journal.
+
+In the `test` environment, the bundle adds an `X-Playwright-Symfony-Request`
+header to every main response recorded by the journal, including responses
+in ordinary Symfony `WebTestCase` tests. Subrequests and responses returned
+before the journal starts have no journal ID. A separate HTTP server cannot
+populate the journal in PHPUnit's kernel.
+
 ## Next Steps
 
 - Explore [Configuration Options](configuration.md)

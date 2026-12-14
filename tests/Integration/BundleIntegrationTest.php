@@ -17,6 +17,7 @@ namespace Playwright\Symfony\Tests\Integration;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\TestCase;
 use Playwright\Symfony\DependencyInjection\PlaywrightExtension;
+use Playwright\Symfony\Diagnostics\RequestJournal;
 use Playwright\Symfony\PlaywrightSymfonyBundle;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 
@@ -47,6 +48,16 @@ class BundleIntegrationTest extends TestCase
         // Default browser service must exist via browsers defaulting
         $this->assertTrue($this->container->hasDefinition('playwright.browser.default'));
         $this->assertTrue($this->container->hasAlias('playwright.browser'));
+        $this->assertTrue($this->container->hasDefinition(RequestJournal::class));
+        $this->assertTrue($this->container->getDefinition(RequestJournal::class)->isPublic());
+    }
+
+    public function testProductionDoesNotRegisterTestInstrumentation(): void
+    {
+        $this->container->setParameter('kernel.environment', 'prod');
+        $this->extension->load([[]], $this->container);
+
+        self::assertFalse($this->container->hasDefinition(RequestJournal::class));
     }
 
     public function testExtensionLoadsWithClientConfigurations(): void

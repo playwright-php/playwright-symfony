@@ -32,6 +32,8 @@
 
     <php>
         <env name="PLAYWRIGHT_BASE_URL" value="http://localhost"/>
+        <env name="APP_ENV" value="test" force="true"/>
+        <server name="APP_ENV" value="test" force="true"/>
         <env name="KERNEL_CLASS" value="Playwright\Symfony\Tests\Fixtures\App\TestKernel"/>
     </php>
 

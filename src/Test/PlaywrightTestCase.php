@@ -135,6 +135,24 @@ abstract class PlaywrightTestCase extends WebTestCase
         parent::tearDown();
     }
 
+    /**
+     * Install the object held by the test, before its consumers are initialized.
+     * Symfony rejects replacement of an already initialized service.
+     *
+     * @template T of object
+     *
+     * @param T $service
+     *
+     * @return T
+     */
+    protected function replaceService(string $id, object $service): object
+    {
+        static::getPlaywrightClient();
+        static::getContainer()->set($id, $service);
+
+        return $service;
+    }
+
     public static function tearDownAfterClass(): void
     {
         if (self::reusesBrowser()) {
