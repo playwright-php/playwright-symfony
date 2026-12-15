@@ -15,8 +15,11 @@ returns the plain text `hello from app` without loading other resources.
 `PlaywrightTestCase` keeps one kernel and container throughout a test.
 A second client has its own browser context and cookies but shares the kernel.
 Symfony's `KernelBrowser` normally reboots the kernel between requests.
-Here, Symfony resets initialized services tagged `kernel.reset` before
-the next main request. Other shared services can retain state.
+After handling a request, Symfony calls the configured reset method on
+initialized services tagged `kernel.reset` the next time the kernel boots
+outside a request. This normally happens as the next main request starts,
+before `kernel.request`. The service instance stays the same. Its reset
+method determines which state is cleared. Other shared services can retain state.
 
 To see the difference, register two bags in `config/services_test.yaml`.
 
@@ -131,7 +134,14 @@ over HTTP, even on an intercepted host. The journal records only the
 controller's 302. Check the image's `naturalWidth` in the page to verify
 that the thumbnail loaded.
 
-For a local test, have the generator write to
+If Symfony CLI or another web server already serves the generated file,
+use its URL as `PLAYWRIGHT_BASE_URL` and include its host in
+`intercepted_hosts`. The browser must be able to load the redirect target
+at that URL. A relative redirect keeps the scheme, host and port of the
+original request. You do not need an additional server.
+
+If you have no running server and want to exercise the redirect locally,
+have the generator write to
 `var/test-public/media/cache/thumb/photo.png`. Serve only test files.
 Keep PHP scripts and private files out of this directory.
 
