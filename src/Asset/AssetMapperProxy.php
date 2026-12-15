@@ -16,6 +16,10 @@ namespace Playwright\Symfony\Asset;
 
 use Playwright\Symfony\Client\Interception\AssetFile;
 use Playwright\Symfony\Client\Interception\AssetLocatorInterface;
+use Symfony\Component\AssetMapper\AssetMapper;
+use Symfony\Component\AssetMapper\AssetMapperRepository;
+use Symfony\Component\AssetMapper\Exception\RuntimeException as AssetException;
+use Symfony\Component\AssetMapper\MappedAsset;
 use Symfony\Component\Mime\MimeTypes;
 
 /**
@@ -29,9 +33,12 @@ final class AssetMapperProxy implements AssetLocatorInterface
     private array $assetIndex = [];
     /** @var \Generator<int, null>|null */
     private ?\Generator $pendingAssets = null;
+    private ?AssetException $compilationError = null;
 
-    public function __construct(?object $assetMapper)
-    {
+    public function __construct(
+        ?object $assetMapper,
+        private readonly ?AssetMapperRepository $repository = null,
+    ) {
         $this->mapper = $assetMapper;
         $this->mime = class_exists(MimeTypes::class) ? new MimeTypes() : null;
     }
@@ -82,7 +89,6 @@ final class AssetMapperProxy implements AssetLocatorInterface
             return $this->assetIndex[$publicPath];
         }
 
-        // AssetMapper compiles in iteration order. Errors before the match still propagate.
         $assets = $this->pendingAssets ??= $this->indexAssets();
         try {
             while ($assets->valid() && !isset($this->assetIndex[$publicPath])) {
@@ -92,6 +98,10 @@ final class AssetMapperProxy implements AssetLocatorInterface
             // A failed generator is closed, but the index is still incomplete.
             $this->pendingAssets = null;
             throw $e;
+        }
+
+        if (null !== $this->compilationError && !isset($this->assetIndex[$publicPath])) {
+            throw $this->compilationError;
         }
 
         if ([] !== $this->assetIndex) {
@@ -119,7 +129,9 @@ final class AssetMapperProxy implements AssetLocatorInterface
             return;
         }
 
-        $allAssets = $this->mapper->allAssets();
+        $allAssets = $this->mapper instanceof AssetMapper && null !== $this->repository
+            ? $this->compileAssets($this->mapper, $this->repository)
+            : $this->mapper->allAssets();
         \assert(is_iterable($allAssets));
 
         foreach ($allAssets as $candidate) {
@@ -131,6 +143,25 @@ final class AssetMapperProxy implements AssetLocatorInterface
 
             $this->assetIndex[$candidatePath] = $candidate;
             yield;
+        }
+    }
+
+    /**
+     * @return \Generator<int, MappedAsset>
+     */
+    private function compileAssets(AssetMapper $mapper, AssetMapperRepository $repository): \Generator
+    {
+        // A compiler error closes Symfony's allAssets() generator. Compile one logical
+        // path at a time and report the first error only if no public path matches.
+        foreach ($repository->all() as $logicalPath => $_) {
+            try {
+                $asset = $mapper->getAsset($logicalPath);
+            } catch (AssetException $e) {
+                $this->compilationError ??= $e;
+                continue;
+            }
+
+            yield $asset ?? throw new \LogicException(sprintf('Asset "%s" could not be found.', $logicalPath));
         }
     }
 

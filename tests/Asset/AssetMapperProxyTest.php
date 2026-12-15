@@ -20,6 +20,9 @@ use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use Playwright\Symfony\Asset\AssetMapperProxy;
 use Playwright\Symfony\Client\Interception\AssetFile;
+use Symfony\Component\AssetMapper\AssetMapperInterface;
+use Symfony\Component\AssetMapper\AssetMapperRepository;
+use Symfony\Component\AssetMapper\MappedAsset;
 
 #[CoversClass(AssetMapperProxy::class)]
 #[UsesClass(AssetFile::class)]
@@ -77,6 +80,18 @@ final class AssetMapperProxyTest extends TestCase
 
         $this->assertNotNull($result);
         $this->assertSame('console.log("indexed");', $result->getContent());
+    }
+
+    public function testCustomMapperKeepsItsOwnAssetListWhenARepositoryIsAvailable(): void
+    {
+        $mapper = $this->createMock(AssetMapperInterface::class);
+        $mapper->expects(self::once())->method('allAssets')->willReturn([
+            new MappedAsset('app.js', publicPath: '/custom/app.js', content: 'custom'),
+        ]);
+        $mapper->expects(self::never())->method('getAsset');
+
+        $proxy = new AssetMapperProxy($mapper, new AssetMapperRepository([], __DIR__));
+        self::assertSame('custom', $proxy->locate('/custom/app.js')?->getContent());
     }
 
     public function testLocateStopsAtTheMatchAndResumesForUncachedPaths(): void
