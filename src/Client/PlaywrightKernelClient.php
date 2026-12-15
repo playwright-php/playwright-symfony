@@ -114,9 +114,17 @@ class PlaywrightKernelClient extends AbstractBrowser
 
             window.fetch = async (input, init) => {
                 let request = new Request(input, init);
+                const bufferUpload = window[Symbol.for('playwright-php.bufferUploads')] === true && request.body
+                    && /^multipart\/form-data\s*;/i.test(request.headers.get('Content-Type'))
+                    && new URL(request.url).origin === window.location.origin;
+                // Keep the browser's boundary and reuse the exact bytes for method-preserving redirects.
+                let upload = bufferUpload ? await request.arrayBuffer() : null;
+                if (upload) {
+                    request = new Request(request, {body: upload});
+                }
 
                 for (let redirects = 0; redirects <= 10; ++redirects) {
-                    const preservedRequest = request.clone();
+                    const preservedRequest = upload ? request : request.clone();
                     const response = await nativeFetch(request);
                     const location = response.headers.get('X-Playwright-PHP-Redirect');
 
@@ -135,12 +143,15 @@ class PlaywrightKernelClient extends AbstractBrowser
                     const method = changeToGet ? 'GET' : preservedRequest.method;
 
                     if (changeToGet) {
+                        upload = null;
                         headers.delete('Content-Length');
                         headers.delete('Content-Type');
+                    } else if (upload && new URL(location).origin !== window.location.origin) {
+                        throw new TypeError('Cannot replay a buffered upload across origins');
                     }
 
                     request = new Request(location, {
-                        body: method === 'GET' || method === 'HEAD' ? undefined : await preservedRequest.blob(),
+                        body: method === 'GET' || method === 'HEAD' ? undefined : upload ?? await preservedRequest.blob(),
                         cache: preservedRequest.cache,
                         credentials: preservedRequest.credentials,
                         headers,
@@ -217,6 +228,26 @@ class PlaywrightKernelClient extends AbstractBrowser
     public function catchExceptions(bool $catchExceptions): void
     {
         $this->catchExceptions = $catchExceptions;
+    }
+
+    /**
+     * Buffers same-origin multipart fetch and asynchronous XHR uploads on subsequent page loads.
+     */
+    public function enableUploadBuffering(): void
+    {
+        $url = parse_url($this->baseUrl);
+        if (!$this->shouldInterceptRequest($url) || !isset($url['scheme'], $url['host']) || !in_array($url['scheme'], ['http', 'https'], true)) {
+            throw new \LogicException('Upload buffering requires an intercepted base URL.');
+        }
+
+        $origin = $url['scheme'].'://'.$url['host'].(isset($url['port']) ? ':'.$url['port'] : '');
+        $script = file_get_contents(__DIR__.'/Interception/buffer-uploads.js');
+        if (false === $script) {
+            throw new \RuntimeException('Cannot read the upload buffering script.');
+        }
+
+        $page = $this->getPage() ?? throw new \LogicException('Upload buffering requires an active page.');
+        $page->addInitScript('('.$script.')('.json_encode($origin, \JSON_THROW_ON_ERROR).');');
     }
 
     /**
