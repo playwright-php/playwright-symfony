@@ -52,6 +52,17 @@ $this->getPage()->locator('button.btn-primary')->click();
 $this->getPage()->waitForSelector('.success-message');
 ```
 
+## BrowserKit Requests
+
+`request('GET', ...)` navigates the browser to the URI, with the parameters in its query string, and returns a crawler:
+
+```php
+$crawler = static::getPlaywrightClient()->request('GET', '/orders', ['status' => 'open']); // /orders?status=open
+```
+
+A browser cannot navigate with another method, files, a body or custom headers. Those requests throw a `LogicException`.
+Submit a form or call `fetch()` in the page instead, or send them with Symfony's `KernelBrowser`.
+
 ## Built-in Assertions
 
 `PlaywrightTestCase` includes several helper assertions to make your tests cleaner.

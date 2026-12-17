@@ -1625,4 +1625,80 @@ class PlaywrightKernelClientTest extends TestCase
         $value = $client->getCookie('test');
         self::assertNull($value);
     }
+
+    /**
+     * @param array<string, mixed> $parameters
+     */
+    #[DataProvider('getRequests')]
+    public function testRequestNavigatesToTheFullUri(string $uri, array $parameters, string $expected): void
+    {
+        $this->clientOnTwoHosts()->request('GET', $uri, $parameters);
+
+        self::assertSame($expected, $this->page->lastGoto);
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, mixed>, string}>
+     */
+    public static function getRequests(): iterable
+    {
+        yield 'another host' => ['https://admin.example.test/users?page=2', [], 'https://admin.example.test/users?page=2'];
+        yield 'path' => ['/greet', [], 'https://example.test/greet'];
+        yield 'relative path' => ['greet', [], 'https://example.test/greet'];
+        yield 'query' => ['?page=2', [], 'https://example.test?page=2'];
+        yield 'protocol-relative' => ['//admin.example.test/users', [], 'https://admin.example.test/users'];
+        yield 'parameters' => ['/greet', ['filter' => ['tag' => 'a']], 'https://example.test/greet?filter%5Btag%5D=a'];
+        yield 'parameters after a query and before a fragment' => ['/greet?page=2#top', ['q' => 'a b'], 'https://example.test/greet?page=2&q=a+b'];
+    }
+
+    public function testRequestResolvesAPathAgainstTheLastRequest(): void
+    {
+        $client = $this->clientOnTwoHosts();
+
+        $client->request('GET', 'https://admin.example.test/users');
+        $client->request('GET', '/orders');
+
+        self::assertSame('https://admin.example.test/orders', $this->page->lastGoto);
+    }
+
+    /**
+     * @param \Closure(PlaywrightKernelClient): mixed $send
+     */
+    #[DataProvider('requestsABrowserCannotSend')]
+    public function testRequestRefusesWhatABrowserCannotSend(\Closure $send): void
+    {
+        try {
+            $send($this->clientOnTwoHosts());
+            self::fail('The request was not refused.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('request to "https://example.test/greet": a browser only navigates with a GET', $e->getMessage());
+        }
+
+        self::assertNull($this->page->lastGoto);
+    }
+
+    /**
+     * @return iterable<string, array{\Closure(PlaywrightKernelClient): mixed}>
+     */
+    public static function requestsABrowserCannotSend(): iterable
+    {
+        yield 'method' => [static fn (PlaywrightKernelClient $client) => $client->request('POST', '/greet', ['name' => 'probe'])];
+        yield 'files' => [static fn (PlaywrightKernelClient $client) => $client->request('GET', '/greet', files: ['report' => __FILE__])];
+        yield 'body' => [static fn (PlaywrightKernelClient $client) => $client->request('GET', '/greet', content: 'probe')];
+        yield 'header' => [static fn (PlaywrightKernelClient $client) => $client->request('GET', '/greet', server: ['HTTP_X_CUSTOM' => 'probe'])];
+        yield 'user agent' => [static fn (PlaywrightKernelClient $client) => $client->request('GET', '/greet', server: ['HTTP_USER_AGENT' => 'probe'])];
+        yield 'xmlHttpRequest()' => [static fn (PlaywrightKernelClient $client) => $client->xmlHttpRequest('GET', '/greet')];
+    }
+
+    private function clientOnTwoHosts(): PlaywrightKernelClient
+    {
+        return new PlaywrightKernelClient(
+            $this->browser,
+            $this->createStub(HttpKernelInterface::class),
+            new RequestConverter(),
+            new ResponseConverter(),
+            interceptedHosts: ['example.test', 'admin.example.test'],
+            baseUrl: 'https://example.test',
+        );
+    }
 }
