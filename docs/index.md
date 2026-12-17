@@ -22,6 +22,7 @@ Symfony Kernel.
 - [Configuration](configuration.md): Full reference of bundle options.
 - [Run Chromium in a separate container](remote-browser.md)
 - [Testing Guide](usage.md): How to write and run tests.
+- [Request lifecycle](request-lifecycle.md) covers kernel reuse, browser fetches and the API client.
 - [DomCrawler Integration](dom-crawler.md): Deep dive into the Crawler/Playwright bridge.
 - [Performance Optimization](performance.md): Understanding the shared browser architecture.
 - [Continuous Integration](ci.md): Best practices for GitHub Actions and GitLab CI.
