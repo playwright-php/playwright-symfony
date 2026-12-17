@@ -100,12 +100,12 @@ final class MobileLayoutTest extends PlaywrightTestCase
 
 ## Check uploaded file contents
 
-Use a separate HTTP server when the file contents matter. Under kernel interception,
-a file selected with `setInputFiles()` can reach Symfony with its original name, `UPLOAD_ERR_OK` and
+Under kernel interception, a file selected with `setInputFiles()` can reach Symfony
+with its original name, `UPLOAD_ERR_OK` and
 [**zero bytes**](https://github.com/playwright-php/playwright-symfony/issues/70).
 Check the bytes the server received, even when the browser shows the right filename.
 
-These are the bytes received for a 13-byte text file ending in a newline with Playwright JS 1.66.0.
+These are the bytes received by default for a 13-byte text file ending in a newline with Playwright JS 1.66.0.
 The XHR and `fetch()` columns use `FormData` from the form.
 
 | Request path | Native multipart submit | XMLHttpRequest | `fetch()` |
@@ -117,8 +117,47 @@ The XHR and `fetch()` columns use `FormData` from the form.
 
 An intentionally empty file also arrived as a named, zero-byte upload. The intercepted body alone cannot
 distinguish it from missing bytes. Leaving the input unselected produced no uploaded file.
-For an in-process check, [run the test in Firefox](getting-started.md).
 The Chromium `fetch()` result depends on how the client handles requests and can change.
+
+### Buffer JavaScript uploads in process
+
+Call `enableUploadBuffering()` before visiting the page that sends the file.
+It applies to subsequent documents on that client's page at the configured base
+origin. The browser encodes the multipart body before Playwright intercepts it.
+
+This example assumes the page sends `FormData` with `fetch()` or asynchronous
+`XMLHttpRequest` and displays the server's SHA-256 digest in `#sha256`.
+
+```php
+use Playwright\Symfony\Test\PlaywrightTestCase;
+
+final class DocumentTest extends PlaywrightTestCase
+{
+    public function testDocumentUpload(): void
+    {
+        $client = static::getPlaywrightClient();
+        $client->enableUploadBuffering();
+        $page = $client->visit('/upload');
+
+        $file = __DIR__.'/Fixtures/report.pdf';
+        $page->locator('input[type="file"]')->setInputFiles($file);
+        $page->getByRole('button', ['name' => 'Upload'])->click();
+
+        $digest = $page->waitForSelector('#sha256');
+        self::assertSame(hash_file('sha256', $file), $digest->textContent());
+    }
+}
+```
+
+Let the browser set the multipart `Content-Type` and boundary. Buffering only
+applies to same-origin requests. A buffered `fetch()` can replay a file after
+a same-origin 307 or 308. It rejects a redirect that would resend the file
+to another origin.
+
+The browser reads the whole body into memory before sending it. Use small
+fixtures. For large files, upload progress, timing or native HTML form
+submissions, use the HTTP check below. For native forms in process,
+[Firefox](getting-started.md) preserved the 13 bytes in the table above.
 
 ### Compare the server's SHA-256 digest
 
