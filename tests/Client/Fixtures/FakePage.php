@@ -56,15 +56,12 @@ use Playwright\Page\PageEventHandlerInterface;
 use Playwright\Page\PageInterface;
 use Playwright\Regex;
 use Playwright\Screencast\ScreencastInterface;
-use Playwright\Symfony\Tests\Fixtures\MockRequest;
 use Playwright\Video\VideoInterface;
 use Playwright\WebStorage\WebStorageInterface;
 
 class FakePage implements PageInterface
 {
     public ?string $lastGoto = null;
-    /** Sends each goto() through the page's route as a document request, as the browser does */
-    public bool $routesNavigations = false;
     /** @var list<array{selector: string, method: string, arguments: array<mixed>}> */
     public array $locatorCalls = [];
     /** @var callable|null */
@@ -97,10 +94,6 @@ class FakePage implements PageInterface
     public function goto(string $url, GotoOptions|array $options = []): ?ResponseInterface
     {
         $this->lastGoto = $url;
-
-        if ($this->routesNavigations) {
-            $this->triggerRequest(new MockRequest(url: $url, resourceType: 'document'));
-        }
 
         return null;
     }

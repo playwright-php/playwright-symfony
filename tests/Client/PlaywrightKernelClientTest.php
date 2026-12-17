@@ -1626,87 +1626,34 @@ class PlaywrightKernelClientTest extends TestCase
         self::assertNull($value);
     }
 
-    public function testRequestNavigatesToTheFullUriOfAnotherInterceptedHost(): void
+    /**
+     * @param array<string, mixed> $parameters
+     */
+    #[DataProvider('getRequests')]
+    public function testRequestNavigatesToTheFullUri(string $uri, array $parameters, string $expected): void
     {
-        $kernel = self::recordingKernel();
-        $client = new PlaywrightKernelClient(
-            $this->browser,
-            $kernel,
-            new RequestConverter(),
-            new ResponseConverter(),
-            interceptedHosts: ['localhost', 'second.example.test'],
-        );
-        $this->page->routesNavigations = true;
-
-        $client->request('GET', 'https://second.example.test/login?probe=1');
-
-        self::assertSame('https://second.example.test/login?probe=1', $this->page->lastGoto);
-        self::assertCount(1, $kernel->requests);
-        self::assertSame('https://second.example.test/login?probe=1', $kernel->requests[0]->getUri());
-    }
-
-    public function testRequestRefusesAHostThatIsNotIntercepted(): void
-    {
-        $client = new PlaywrightKernelClient(
-            $this->browser,
-            self::recordingKernel(),
-            new RequestConverter(),
-            new ResponseConverter(),
-            interceptedHosts: ['localhost'],
-        );
-
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('Cannot visit "https://outside.example.test/": its host is not one of the intercepted hosts.');
-
-        $client->request('GET', 'https://outside.example.test/');
-    }
-
-    #[DataProvider('relativeUris')]
-    public function testRequestResolvesARelativeUriAgainstTheBaseUrlBeforeTheFirstRequest(string $uri, string $expected): void
-    {
-        $client = new PlaywrightKernelClient(
-            $this->browser,
-            self::recordingKernel(),
-            new RequestConverter(),
-            new ResponseConverter(),
-            interceptedHosts: ['example.test', 'admin.example.test'],
-            baseUrl: 'https://example.test',
-        );
-
-        $client->request('GET', $uri);
+        $this->clientOnTwoHosts()->request('GET', $uri, $parameters);
 
         self::assertSame($expected, $this->page->lastGoto);
     }
 
     /**
-     * @return iterable<string, array{string, string}>
+     * @return iterable<string, array{string, array<string, mixed>, string}>
      */
-    public static function relativeUris(): iterable
+    public static function getRequests(): iterable
     {
-        yield 'path' => ['/greet', 'https://example.test/greet'];
-        yield 'query' => ['?page=2', 'https://example.test?page=2'];
-        yield 'relative path' => ['greet', 'https://example.test/greet'];
-        yield 'protocol-relative' => ['//admin.example.test/users', 'https://admin.example.test/users'];
-    }
-
-    public function testRequestNavigatesWithoutTheFragment(): void
-    {
-        $client = new PlaywrightKernelClient($this->browser, self::recordingKernel(), new RequestConverter(), new ResponseConverter());
-
-        $client->request('GET', '/greet#top');
-
-        self::assertSame('http://localhost/greet', $this->page->lastGoto);
+        yield 'another host' => ['https://admin.example.test/users?page=2', [], 'https://admin.example.test/users?page=2'];
+        yield 'path' => ['/greet', [], 'https://example.test/greet'];
+        yield 'relative path' => ['greet', [], 'https://example.test/greet'];
+        yield 'query' => ['?page=2', [], 'https://example.test?page=2'];
+        yield 'protocol-relative' => ['//admin.example.test/users', [], 'https://admin.example.test/users'];
+        yield 'parameters' => ['/greet', ['filter' => ['tag' => 'a']], 'https://example.test/greet?filter%5Btag%5D=a'];
+        yield 'parameters after a query and before a fragment' => ['/greet?page=2#top', ['q' => 'a b'], 'https://example.test/greet?page=2&q=a+b'];
     }
 
     public function testRequestResolvesAPathAgainstTheLastRequest(): void
     {
-        $client = new PlaywrightKernelClient(
-            $this->browser,
-            self::recordingKernel(),
-            new RequestConverter(),
-            new ResponseConverter(),
-            interceptedHosts: ['localhost', 'admin.example.test'],
-        );
+        $client = $this->clientOnTwoHosts();
 
         $client->request('GET', 'https://admin.example.test/users');
         $client->request('GET', '/orders');
@@ -1714,66 +1661,44 @@ class PlaywrightKernelClientTest extends TestCase
         self::assertSame('https://admin.example.test/orders', $this->page->lastGoto);
     }
 
-    public function testRequestHandsItsMethodBodyParametersAndServerParametersToTheKernel(): void
+    /**
+     * @param \Closure(PlaywrightKernelClient): mixed $send
+     */
+    #[DataProvider('requestsABrowserCannotSend')]
+    public function testRequestRefusesWhatABrowserCannotSend(\Closure $send): void
     {
-        $kernel = self::recordingKernel();
-        $client = new PlaywrightKernelClient($this->browser, $kernel, new RequestConverter(), new ResponseConverter());
-        $this->page->routesNavigations = true;
+        try {
+            $send($this->clientOnTwoHosts());
+            self::fail('The request was not refused.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('request to "https://example.test/greet": a browser only navigates with a GET', $e->getMessage());
+        }
 
-        $client->request('PUT', '/items/1', server: ['CONTENT_TYPE' => 'application/json', 'HTTP_X_CUSTOM' => 'one'], content: '{"name":"probe"}');
-        $client->request('POST', '/items', ['item' => ['name' => 'probe', 'tags' => ['a', 'b']]]);
-
-        [$put, $post] = $kernel->requests;
-
-        self::assertSame('PUT', $put->getMethod());
-        self::assertSame('{"name":"probe"}', $put->getContent());
-        self::assertSame('application/json', $put->headers->get('content-type'));
-        self::assertSame('one', $put->headers->get('x-custom'));
-
-        self::assertSame('POST', $post->getMethod());
-        self::assertSame(['item' => ['name' => 'probe', 'tags' => ['a', 'b']]], $post->request->all());
-        self::assertNull($post->headers->get('x-custom'));
-
-        self::assertSame([], $this->context->extraHTTPHeaders);
-    }
-
-    public function testRequestReturnsTheKernelStatusAndHeaders(): void
-    {
-        $client = new PlaywrightKernelClient(
-            $this->browser,
-            self::recordingKernel(static fn (): SymfonyResponse => new SymfonyResponse('created', 201, ['x-k' => 'v'])),
-            new RequestConverter(),
-            new ResponseConverter(),
-        );
-        $this->page->routesNavigations = true;
-
-        $client->request('POST', '/items');
-
-        $response = $client->getInternalResponse();
-        self::assertSame(201, $response->getStatusCode());
-        self::assertSame('v', $response->getHeader('x-k'));
-        self::assertSame('created', $response->getContent());
+        self::assertNull($this->page->lastGoto);
     }
 
     /**
-     * @param (\Closure(SymfonyRequest): SymfonyResponse)|null $respond
+     * @return iterable<string, array{\Closure(PlaywrightKernelClient): mixed}>
      */
-    private static function recordingKernel(?\Closure $respond = null): HttpKernelInterface
+    public static function requestsABrowserCannotSend(): iterable
     {
-        return new class($respond) implements HttpKernelInterface {
-            /** @var list<SymfonyRequest> */
-            public array $requests = [];
+        yield 'method' => [static fn (PlaywrightKernelClient $client) => $client->request('POST', '/greet', ['name' => 'probe'])];
+        yield 'files' => [static fn (PlaywrightKernelClient $client) => $client->request('GET', '/greet', files: ['report' => __FILE__])];
+        yield 'body' => [static fn (PlaywrightKernelClient $client) => $client->request('GET', '/greet', content: 'probe')];
+        yield 'header' => [static fn (PlaywrightKernelClient $client) => $client->request('GET', '/greet', server: ['HTTP_X_CUSTOM' => 'probe'])];
+        yield 'user agent' => [static fn (PlaywrightKernelClient $client) => $client->request('GET', '/greet', server: ['HTTP_USER_AGENT' => 'probe'])];
+        yield 'xmlHttpRequest()' => [static fn (PlaywrightKernelClient $client) => $client->xmlHttpRequest('GET', '/greet')];
+    }
 
-            public function __construct(private readonly ?\Closure $respond)
-            {
-            }
-
-            public function handle(SymfonyRequest $request, int $type = self::MAIN_REQUEST, bool $catch = true): SymfonyResponse
-            {
-                $this->requests[] = $request;
-
-                return null === $this->respond ? new SymfonyResponse('ok') : ($this->respond)($request);
-            }
-        };
+    private function clientOnTwoHosts(): PlaywrightKernelClient
+    {
+        return new PlaywrightKernelClient(
+            $this->browser,
+            $this->createStub(HttpKernelInterface::class),
+            new RequestConverter(),
+            new ResponseConverter(),
+            interceptedHosts: ['example.test', 'admin.example.test'],
+            baseUrl: 'https://example.test',
+        );
     }
 }
