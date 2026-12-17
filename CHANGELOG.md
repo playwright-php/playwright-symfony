@@ -9,6 +9,7 @@ Before 1.0, breaking changes are released in minor versions.
 
 ### Added
 
+- Override `PlaywrightTestCase::browserContextOptions()` to set the locale, time zone, viewport, or other Playwright options for each isolated test context (#79).
 - `PlaywrightKernelClient::enableUploadBuffering()` preserves file contents in intercepted same-origin `fetch()` and asynchronous `XMLHttpRequest` uploads (#97).
 - In the `test` environment, `RequestJournal` adds an `X-Playwright-Symfony-Request` header to each recorded main response, including in `WebTestCase`. `PlaywrightTestCase` now supports `replaceService()`.
 - Retrieve browser contexts directly from the container with `playwright.browser` or `playwright.browser.<name>`.
