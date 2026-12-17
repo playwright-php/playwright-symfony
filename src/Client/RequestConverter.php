@@ -15,7 +15,6 @@ declare(strict_types=1);
 namespace Playwright\Symfony\Client;
 
 use Playwright\Network\RequestInterface;
-use Symfony\Component\BrowserKit\Request as BrowserKitRequest;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
@@ -92,48 +91,6 @@ class RequestConverter
             $server,
             $content
         );
-    }
-
-    /**
-     * Builds the Symfony request for a BrowserKit request that a browser navigation carries.
-     *
-     * The method, parameters, files, body and server parameters come from the BrowserKit request, as HttpKernelBrowser builds them, on top of the headers and cookies of the navigation.
-     */
-    public function convertBrowserKitRequest(BrowserKitRequest $request, RequestInterface $navigation): SymfonyRequest
-    {
-        $browserRequest = $this->convertToSymfonyRequest($navigation);
-
-        $symfonyRequest = SymfonyRequest::create(
-            $request->getUri(),
-            $request->getMethod(),
-            $request->getParameters(),
-            $browserRequest->cookies->all(),
-            $request->getFiles(),
-            array_replace($browserRequest->server->all(), $request->getServer()),
-            $request->getContent(),
-        );
-
-        $symfonyRequest->files->replace($this->filterFiles($symfonyRequest->files->all()));
-
-        return $symfonyRequest;
-    }
-
-    /**
-     * Makes uploaded files test files, which UploadedFile::move() accepts, as HttpKernelBrowser does.
-     *
-     * @template TKey of array-key
-     *
-     * @param array<TKey, mixed> $files
-     *
-     * @return array<TKey, mixed>
-     */
-    private function filterFiles(array $files): array
-    {
-        return array_map(fn (mixed $file): mixed => match (true) {
-            is_array($file) => $this->filterFiles($file),
-            $file instanceof UploadedFile => new UploadedFile($file->getPathname(), $file->getClientOriginalName(), $file->getClientMimeType(), $file->getError(), true),
-            default => $file,
-        }, $files);
     }
 
     /**

@@ -26,6 +26,7 @@ Before 1.0, breaking changes are released in minor versions.
 - Symfony selector, text, count, title, input, checkbox and form assertions now retry against the browser document for up to 5 seconds, configurable through `getDomAssertionTimeout()`.
 - `getCookieJar()` now returns a jar backed by the browser context, so it reads the cookies the browser actually holds and writing to it reaches the browser. The internal `CookieJarSync`, which copied cookies into a separate jar at a few fixed points, is gone (#52).
 - **BC break:** a `CookieJar` passed to `PlaywrightClient` now seeds the browser context. `getCookieJar()` returns the live jar, and further changes to the supplied jar do not affect the client (#52).
+- **BC break:** `request()` on the kernel client throws a `LogicException` for a method other than GET, files, a body or custom server parameters. It used to ignore them and send a plain GET (#94).
 
 ### Fixed
 
@@ -35,7 +36,7 @@ Before 1.0, breaking changes are released in minor versions.
 - Multipart parsing keeps the trailing newlines of file and field values (#71).
 - `PlaywrightTestCase` can apply the `playwright.browsers` configuration, through `test_browser`; a class whose kernel names another test browser gets its own browser instead of reusing the running one (#77).
 - With `test_browser`, `PlaywrightTestCase` keeps a screenshot in `screenshot_dir` and the trace in `tracing.dir` of a failed test, and records videos in `videos_dir`; a passing test keeps no screenshot and drops its trace (#80).
-- `request()`, `jsonRequest()`, `xmlHttpRequest()`, `back()`, `forward()` and `reload()` send the request they are given, with its method, parameters, files, body, server parameters and host, instead of a GET of its path on `base_url` (#94).
+- `request()` on the kernel client keeps the host and the parameters it is given, instead of navigating to the path on `base_url` (#94).
 
 ## [0.12.0] - 2026-11-06
 

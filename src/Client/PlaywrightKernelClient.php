@@ -181,8 +181,6 @@ class PlaywrightKernelClient extends AbstractBrowser
     private bool $catchExceptions = true;
     private readonly BrowserSessionInterface $session;
     private ?string $pendingRedirect = null;
-    /** The BrowserKit request whose navigation the kernel route has not handled yet */
-    private ?BrowserKitRequest $pendingRequest = null;
 
     /**
      * Creates a client that routes browser requests through a Symfony kernel.
@@ -716,32 +714,30 @@ class PlaywrightKernelClient extends AbstractBrowser
     }
 
     /**
-     * Navigates to the request's URI, and has the kernel handle that navigation as the BrowserKit request:
-     * with its method, parameters, files, body and server parameters.
-     *
      * @param BrowserKitRequest $request
      */
     protected function doRequest(object $request): BrowserKitResponse
     {
-        $previousResponse = $this->lastSymfonyResponse;
-        $this->pendingRequest = $request;
+        // BrowserKit sets these itself: the host and scheme are part of the URI, and the browser sends its own headers
+        $server = array_diff_key($request->getServer(), ['HTTP_HOST' => true, 'HTTPS' => true, 'HTTP_REFERER' => true]);
 
-        try {
-            // a navigation that only changes the fragment sends no request
-            $this->visit(explode('#', $request->getUri(), 2)[0]);
-        } catch (\Throwable $e) {
-            // the browser does not navigate to a 204, a 205 or a download, and Playwright reports that as an error
-            $response = $this->lastSymfonyResponse;
-            $staysOnPage = $response !== $previousResponse
-                && (in_array($response?->getStatusCode(), [204, 205], true) || str_contains($e->getMessage(), 'Download is starting'));
-
-            if (!$staysOnPage) {
-                throw $e;
-            }
-        } finally {
-            // left over when a test route answers the navigation instead of the kernel
-            $this->pendingRequest = null;
+        if (
+            'GET' !== strtoupper($request->getMethod())
+            || [] !== $request->getFiles()
+            || '' !== (string) $request->getContent()
+            || ['HTTP_USER_AGENT' => 'Symfony BrowserKit'] !== $server
+        ) {
+            throw new \LogicException(sprintf('Cannot send the %s request to "%s": a browser only navigates with a GET, without files, a body or custom server parameters. Use Symfony\'s KernelBrowser, or a form or fetch() in the page.', $request->getMethod(), $request->getUri()));
         }
+
+        // a navigation that only changes the fragment sends no request
+        $url = explode('#', $request->getUri(), 2)[0];
+
+        if ([] !== $parameters = $request->getParameters()) {
+            $url .= (str_contains($url, '?') ? '&' : '?').http_build_query($parameters, '', '&');
+        }
+
+        $this->visit($url);
 
         $response = $this->lastSymfonyResponse;
         if (null === $response) {
@@ -763,16 +759,6 @@ class PlaywrightKernelClient extends AbstractBrowser
         return $browserResponse;
     }
 
-    private function selectDocument(PageInterface $page, ?ResponseInterface $response): void
-    {
-        $container = $this->getContainer();
-        if ($container?->has(RequestJournal::class)) {
-            $journal = $container->get(RequestJournal::class);
-            \assert($journal instanceof RequestJournal);
-            $journal->selectDocument($page, $response);
-        }
-    }
-
     /**
      * Resolves a relative URI against base_url until a first request gives BrowserKit a URI to resolve it against.
      */
@@ -786,6 +772,16 @@ class PlaywrightKernelClient extends AbstractBrowser
         }
 
         return parent::getAbsoluteUri($uri);
+    }
+
+    private function selectDocument(PageInterface $page, ?ResponseInterface $response): void
+    {
+        $container = $this->getContainer();
+        if ($container?->has(RequestJournal::class)) {
+            $journal = $container->get(RequestJournal::class);
+            \assert($journal instanceof RequestJournal);
+            $journal->selectDocument($page, $response);
+        }
     }
 
     private function setupRequestInterception(): void
@@ -838,15 +834,7 @@ class PlaywrightKernelClient extends AbstractBrowser
                 ]);
             }
 
-            // the document request of the navigation doRequest() started carries its BrowserKit request
-            $browserKitRequest = null;
-
-            if (null !== $this->pendingRequest && 'document' === $request->resourceType()) {
-                $browserKitRequest = $this->pendingRequest;
-                $this->pendingRequest = null;
-            }
-
-            $response = $this->handleInternalRequest($request, $browserKitRequest);
+            $response = $this->handleInternalRequest($request);
             $location = $response->headers->get('location');
             $statusCode = $response->getStatusCode();
             $isRedirectNavigation = 'document' === $request->resourceType()
@@ -959,11 +947,9 @@ class PlaywrightKernelClient extends AbstractBrowser
         return $headers;
     }
 
-    private function handleInternalRequest(RequestInterface $playwrightRequest, ?BrowserKitRequest $browserKitRequest = null): SymfonyResponse
+    private function handleInternalRequest(RequestInterface $playwrightRequest): SymfonyResponse
     {
-        $symfonyRequest = null === $browserKitRequest
-            ? $this->requestConverter->convertToSymfonyRequest($playwrightRequest)
-            : $this->requestConverter->convertBrowserKitRequest($browserKitRequest, $playwrightRequest);
+        $symfonyRequest = $this->requestConverter->convertToSymfonyRequest($playwrightRequest);
         $startedAt = microtime(true);
 
         $this->beforeRequest($symfonyRequest);
