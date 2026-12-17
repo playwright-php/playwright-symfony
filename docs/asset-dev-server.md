@@ -16,6 +16,10 @@ handled when:
 When these conditions are met, the bundle bypasses the kernel entirely and responds straight from PHP memory, which
 keeps asset-heavy pages fast even in high-parallel Playwright suites.
 
+With Symfony’s default AssetMapper, the server stops at the first matching public path. A missing import in another
+asset does not block the match. If no path matches and compilation failed, the server reports the first AssetMapper
+error and skips the filesystem fallback. Custom mappers keep their own iteration and error handling.
+
 ## Configuration
 
 Configure the paths handled by the asset server under `playwright.assets`.

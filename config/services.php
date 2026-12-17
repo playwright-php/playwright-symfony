@@ -32,7 +32,8 @@ return static function (ContainerConfigurator $container, ContainerBuilder $buil
         ->arg('$publicRoots', param('playwright.asset_public_roots'));
 
     $services->set(AssetMapperProxy::class)
-        ->arg('$assetMapper', service('asset_mapper')->nullOnInvalid());
+        ->arg('$assetMapper', service('asset_mapper')->nullOnInvalid())
+        ->arg('$repository', service('asset_mapper.repository')->nullOnInvalid());
 
     $services->set(AssetServer::class)
         ->public()  // Make public so tests can retrieve it
