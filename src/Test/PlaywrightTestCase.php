@@ -117,9 +117,12 @@ abstract class PlaywrightTestCase extends WebTestCase
     /** @var list<BrowserSessionInterface> sessions opened during the current test, for its failure artifacts */
     private static array $artifactSessions = [];
     private static bool $shutdownRegistered = false;
+    /** Exception handlers active before the test, null when setUp() did not run */
+    private ?int $exceptionHandlerCount = null;
 
     protected function setUp(): void
     {
+        $this->exceptionHandlerCount = self::keepExceptionHandlers();
         parent::setUp();
         self::$hookReceiver = $this;
     }
@@ -362,35 +365,40 @@ abstract class PlaywrightTestCase extends WebTestCase
         return $client;
     }
 
+    /**
+     * Removes the exception handlers pushed during the test and keeps the ones active before it:
+     * PHPUnit reports a test that removes them as risky.
+     */
     private function restoreExceptionHandlers(): void
     {
-        try {
-            // Symfony's ErrorHandler and PHPUnit can push multiple exception handlers onto the stack.
-            // A single `restore_exception_handler()` call only removes the topmost one.
-            // This loop ensures all handlers pushed during test execution are popped off,
-            // preventing interference with subsequent tests or other Symfony components.
-            $maxIterations = 10; // Safeguard to prevent infinite loops if an unexpected handler persists
-            $iterations = 0;
-
-            while ($iterations < $maxIterations) {
-                // Push a no-op handler to get the previous one without triggering an error
-                $previousHandler = set_exception_handler(static fn () => null);
-                // Remove the no-op handler
-                restore_exception_handler();
-
-                if (null === $previousHandler) {
-                    // No more custom handlers, only PHP's default is left
-                    break;
-                }
-
-                // Remove the previously found custom handler
-                restore_exception_handler();
-                ++$iterations;
-            }
-        } catch (\Throwable $e) {
-            // If exception handler restoration fails, continue with teardown.
-            // This prevents test failures due to issues in handler cleanup itself.
+        if (null !== $this->exceptionHandlerCount) {
+            self::keepExceptionHandlers($this->exceptionHandlerCount);
         }
+    }
+
+    /**
+     * Keeps the oldest exception handlers, all of them without a limit, and returns their number.
+     *
+     * PHP only gives access to the current handler, so they are all popped and the kept ones set again.
+     * The others are not: a private method of another class is not a valid callback here.
+     */
+    private static function keepExceptionHandlers(?int $limit = null): int
+    {
+        $handlers = [];
+        while (null !== $handler = set_exception_handler(null)) {
+            array_unshift($handlers, $handler);
+            // the null just pushed, then the handler itself
+            restore_exception_handler();
+            restore_exception_handler();
+        }
+        restore_exception_handler();
+
+        $handlers = array_slice($handlers, 0, $limit);
+        foreach ($handlers as $handler) {
+            set_exception_handler($handler);
+        }
+
+        return count($handlers);
     }
 
     protected function visit(string $path): PageInterface
