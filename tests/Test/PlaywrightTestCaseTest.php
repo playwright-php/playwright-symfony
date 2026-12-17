@@ -448,6 +448,34 @@ class PlaywrightTestCaseTest extends TestCase
         $this->assertSame(1, $this->browser->resetCount);
     }
 
+    public function testTearDownKeepsTheExceptionHandlersRegisteredBeforeSetUp(): void
+    {
+        $handler = static fn () => null;
+
+        $remaining = $this->exceptionHandlersLeftBy(function () use ($handler): void {
+            set_exception_handler($handler);
+            $this->lifecycleTestCase->callSetUp();
+            $this->lifecycleTestCase->callTearDown();
+        });
+
+        $this->assertSame([$handler], $remaining);
+    }
+
+    public function testTearDownRemovesTheExceptionHandlersRegisteredDuringTheTest(): void
+    {
+        $handler = static fn () => null;
+
+        $remaining = $this->exceptionHandlersLeftBy(function () use ($handler): void {
+            set_exception_handler($handler);
+            $this->lifecycleTestCase->callSetUp();
+            set_exception_handler(static fn () => null);
+            set_exception_handler(static fn () => null);
+            $this->lifecycleTestCase->callTearDown();
+        });
+
+        $this->assertSame([$handler], $remaining);
+    }
+
     #[DataProvider('valuesThatReuseTheBrowser')]
     public function testTearDownAfterClassKeepsTheBrowser(?string $reuse): void
     {
@@ -623,5 +651,43 @@ class PlaywrightTestCaseTest extends TestCase
 
         $this->assertSame('', $formatted['x-empty']);
         $this->assertSame('value', $formatted['x-single']);
+    }
+
+    /**
+     * Runs the scenario without any active handler, then puts the previous ones back.
+     *
+     * @return list<callable> the handlers the scenario leaves active, oldest first
+     */
+    private function exceptionHandlersLeftBy(callable $scenario): array
+    {
+        $previous = $this->popExceptionHandlers();
+
+        try {
+            $scenario();
+        } finally {
+            $remaining = $this->popExceptionHandlers();
+            foreach ($previous as $handler) {
+                set_exception_handler($handler);
+            }
+        }
+
+        return $remaining;
+    }
+
+    /**
+     * @return list<callable> oldest first
+     */
+    private function popExceptionHandlers(): array
+    {
+        $handlers = [];
+        while (null !== $handler = set_exception_handler(null)) {
+            array_unshift($handlers, $handler);
+            // the null just pushed, then the handler itself
+            restore_exception_handler();
+            restore_exception_handler();
+        }
+        restore_exception_handler();
+
+        return $handlers;
     }
 }
