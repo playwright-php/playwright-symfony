@@ -48,7 +48,16 @@ when@test:
     playwright:
         base_url: 'http://shop.example.test'
         intercepted_hosts: ['shop.example.test', 'admin.example.test']
+        test_browser: desktop
+        browsers:
+            desktop:
+                type: chromium
+                screenshot_dir: '%kernel.project_dir%/var/screenshots'
 ```
+
+With this configuration, `PlaywrightTestCase` uses the `desktop` settings
+and saves a screenshot on failure. Without `test_browser`, it reads its
+browser settings from the environment. See the [configuration reference](docs/configuration.md).
 
 ## Quick Start
 
@@ -70,7 +79,7 @@ final class HomepageTest extends PlaywrightTestCase
         self::assertResponseIsSuccessful();
         $page->getByRole('link', ['name' => 'About'])->click();
 
-        $this->assertPageContains('About');
+        $this->expect($page->getByRole('heading', ['name' => 'About']))->toBeVisible();
     }
 }
 ```
@@ -85,7 +94,7 @@ Set `PLAYWRIGHT_HEADLESS=false` to see the browser, or `PLAYWRIGHT_BROWSER=firef
 
 ## How It Works
 
-For requests to an intercepted host, the package:
+For application requests the browser sends to an intercepted host, the package:
 
 1. Intercepts the browser request through Playwright.
 2. Converts it to a Symfony request.
@@ -104,6 +113,7 @@ $service = static::getContainer()->get(App\Service\AuditLog::class);
 ```
 
 Static files and AssetMapper output can be served directly by the asset bridge without passing through the kernel.
+Calls through `$page->request()` use Playwright's API client and need a reachable HTTP server.
 
 ## Multiple browser clients
 
@@ -138,8 +148,10 @@ The package also provides cookie helpers and access to the last intercepted requ
 ## Documentation
 
 - [Getting started](docs/getting-started.md)
+- [Upgrading from 0.12 to 0.13](docs/upgrading-from-0.12.md)
 - [Configuration](docs/configuration.md)
 - [Test helpers](docs/helpers.md)
+- [Using the browser's cookie jar](docs/cookies.md#browserkit-cookie-jar)
 - [Asset development server](docs/asset-dev-server.md)
 - [Continuous integration](docs/ci.md)
 - [Architecture](docs/architecture.md)

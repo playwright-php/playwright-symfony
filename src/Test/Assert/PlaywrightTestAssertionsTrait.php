@@ -75,6 +75,9 @@ trait PlaywrightTestAssertionsTrait
         return null === $timeout ? $expect : $expect->withTimeout(max(0, $timeout));
     }
 
+    /**
+     * Create assertions for a page or locator using the tracing context of its page.
+     */
     protected function expect(LocatorInterface|PageInterface $subject): ExpectInterface
     {
         $page = $subject instanceof PageInterface ? $subject : $subject->page();
