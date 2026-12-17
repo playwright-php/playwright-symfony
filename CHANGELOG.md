@@ -9,6 +9,7 @@ Before 1.0, breaking changes are released in minor versions.
 
 ### Added
 
+- Override Twig templates and assert render counts by page or request. Call `captureTemplateVariables()` before a visit to inspect variables by render occurrence.
 - In the `test` environment, `RequestJournal` adds an `X-Playwright-Symfony-Request` header to each recorded main response, including in `WebTestCase`. `PlaywrightTestCase` now supports `replaceService()`.
 - Retrieve browser contexts directly from the container with `playwright.browser` or `playwright.browser.<name>`.
 - Add auto-waiting `$this->expect()` assertions to `PlaywrightTestCase`, with PHPUnit assertion counting and tracing.

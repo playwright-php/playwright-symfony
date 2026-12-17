@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Playwright\Symfony\Tests\Integration;
 
 use Playwright\Symfony\Diagnostics\RequestJournal;
+use Playwright\Symfony\Diagnostics\Twig\RenderExtension;
 use Playwright\Symfony\PlaywrightSymfonyBundle;
 use Playwright\Symfony\Test\PlaywrightTestCase;
 use Playwright\Symfony\Tests\Fixtures\App\TestKernel;
@@ -35,6 +36,8 @@ final class OptionalTwigTest extends PlaywrightTestCase
     {
         $kernel = static::bootKernel();
         $container = $kernel->getContainer();
+        self::assertFalse($container->has(RenderExtension::class));
+        self::assertFalse($container->has('playwright.template_overrides'));
         $journal = $container->get(RequestJournal::class);
         $response = $kernel->handle(Request::create('/hello'));
         self::assertSame(200, $response->getStatusCode());

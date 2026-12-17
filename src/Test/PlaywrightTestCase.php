@@ -22,6 +22,8 @@ use Playwright\Symfony\Client\Interception\AssetServer;
 use Playwright\Symfony\Client\PlaywrightKernelClient;
 use Playwright\Symfony\Client\RequestConverter;
 use Playwright\Symfony\Client\ResponseConverter;
+use Playwright\Symfony\Diagnostics\RequestJournal;
+use Playwright\Symfony\Diagnostics\Twig\RenderExtension;
 use Playwright\Symfony\Test\Assert\PlaywrightDomAssertionsTrait;
 use Playwright\Symfony\Test\Assert\PlaywrightTestAssertionsTrait;
 use Psr\Log\LoggerInterface;
@@ -151,6 +153,66 @@ abstract class PlaywrightTestCase extends WebTestCase
         static::getContainer()->set($id, $service);
 
         return $service;
+    }
+
+    protected function captureTemplateVariables(): void
+    {
+        static::getPlaywrightClient();
+        $this->templateRenders()->captureVariables();
+    }
+
+    protected function assertTemplateRendered(string $template, ?int $count = null, ?string $requestId = null): void
+    {
+        if (null !== $count && $count < 0) {
+            throw new \InvalidArgumentException('Render count must not be negative.');
+        }
+        $actual = $this->templateRenders()->count($this->renderRequestId($requestId), $template);
+        if (null === $count) {
+            self::assertGreaterThan(0, $actual, sprintf('Template "%s" was not rendered.', $template));
+
+            return;
+        }
+        self::assertSame($count, $actual, sprintf('Render count for "%s".', $template));
+    }
+
+    protected function assertTemplateVariable(string $template, string $name, mixed $expected, ?string $requestId = null, ?int $occurrence = null): void
+    {
+        $context = $this->templateRenders()->context($this->renderRequestId($requestId), $template, $occurrence);
+        // Keep the entire context and user values out of PHPUnit's failure diff.
+        self::assertTrue(array_key_exists($name, $context), sprintf('Missing variable "%s" in "%s".', $name, $template));
+        self::assertTrue($expected === $context[$name], sprintf('Unexpected value for variable "%s" in "%s".', $name, $template));
+    }
+
+    private function renderRequestId(?string $requestId): string
+    {
+        $journal = static::getContainer()->get(RequestJournal::class);
+        \assert($journal instanceof RequestJournal);
+
+        return null === $requestId ? $journal->documentId($this->getPage()) : $journal->renderRequestId($requestId);
+    }
+
+    private function templateRenders(): RenderExtension
+    {
+        $container = static::getContainer();
+        if (!$container->has(RenderExtension::class)) {
+            throw new \LogicException('Template assertions require TwigBundle and PlaywrightSymfonyBundle in the test environment.');
+        }
+        $extension = $container->get(RenderExtension::class);
+        \assert($extension instanceof RenderExtension);
+
+        return $extension;
+    }
+
+    protected function overrideTemplate(string $name, string $source): void
+    {
+        static::getPlaywrightClient();
+        $container = static::getContainer();
+        if (!$container->has('playwright.template_overrides')) {
+            throw new \LogicException('Template overrides require TwigBundle.');
+        }
+        $loader = $container->get('playwright.template_overrides');
+        \assert($loader instanceof \Twig\Loader\ArrayLoader);
+        $loader->setTemplate($name, $source);
     }
 
     public static function tearDownAfterClass(): void
