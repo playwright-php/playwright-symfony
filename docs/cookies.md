@@ -1,389 +1,99 @@
-# Cookie Implementation Guide
+# Cookies in browser tests
 
-## Overview
+Each test client has its own browser context. A cookie added before
+navigation is available on the first matching request. The browser chooses
+which cookies to send. For an intercepted request, the bundle passes those
+cookies to the Symfony kernel.
 
-This document explains how cookies work in the Playwright Symfony bundle, specifically how cookies are synchronized
-between the browser context and Symfony's kernel.
+## Set a cookie before navigation
 
-## Architecture
-
-```
-Browser Context (Playwright)
-         ↓ setCookie()
-    addCookies() with domain parameter
-         ↓
-    Cookie stored in browser
-         ↓ page.goto()
-    Cookie sent in HTTP headers
-         ↓ Route interception
-    RequestConverter parses Cookie header
-         ↓
-    Symfony Request with cookies
-         ↓
-    Controller accesses $request->cookies
-```
-
-## Key Components
-
-### 1. BrowserRegistry (`src/Client/BrowserRegistry.php`)
-
-Manages the browser instance and context.
-
-**Key Methods:**
-
-- `getContext()` - Returns browser context (auto-starts browser if needed)
-- `getPage()` - Returns current page (auto-starts browser if needed)
-- `start()` - Explicitly starts the browser
-
-**Important:** `getContext()` now calls `ensureStarted()` to prevent null context issues.
-
-### 2. PlaywrightKernelClient (`src/Client/PlaywrightKernelClient.php`)
-
-Provides cookie helper methods.
-
-**Key Methods:**
-
-#### `setCookie(string $name, string $value, array $options = []): void`
-
-Sets a cookie in the browser context.
-
-**Parameters:**
-
-- `$name` - Cookie name
-- `$value` - Cookie value
-- `$options` - Optional array with:
-    - `domain` - Cookie domain (auto-extracted from baseUrl if not provided)
-    - `path` - Cookie path (default: `/`)
-    - `expires` - Expiration timestamp (int)
-    - `httpOnly` - HTTP only flag (bool)
-    - `secure` - Secure flag (bool)
-    - `sameSite` - SameSite attribute ('Lax', 'None', 'Strict')
-
-**Implementation:**
+This example uses the configured base URL. It can run without an application
+route because the client opens its browser context before navigation.
 
 ```php
-public function setCookie(string $name, string $value, array $options = []): void
+use Playwright\Symfony\Test\PlaywrightTestCase;
+
+final class LocaleCookieTest extends PlaywrightTestCase
 {
-    // Extract domain from baseUrl if not provided
-    $domain = $options['domain'] ?? parse_url($this->getBaseUrl(), PHP_URL_HOST) ?? 'localhost';
-    
-    $cookie = array_merge([
-        'name' => $name,
-        'value' => $value,
-        'domain' => $domain, // ⚠️ Must use 'domain', not 'url'
-        'path' => $options['path'] ?? '/',
-    ], $options);
-    
-    $context = $this->session->getContext();
-    $context->addCookies([$cookie]);
-}
-```
+    public function testLanguagePreference(): void
+    {
+        $this->setCookie('language', 'fr');
+        self::assertSame('fr', $this->getCookie('language'));
 
-#### `getCookie(string $name, ?string $url = null): ?string`
-
-Retrieves a cookie value from the browser context.
-
-**Returns:** Cookie value or null if not found
-
-#### `clearCookie(string $name, ?string $domain = null, string $path = '/'): void`
-
-Removes a cookie at the given domain and path. By default it targets the base URL host and the root path.
-
-#### `clearCookies(): void`
-
-Removes all cookies from the browser context.
-
-### 3. RequestConverter (`src/Client/RequestConverter.php`)
-
-Converts Playwright requests to Symfony requests, including cookie parsing.
-
-**Cookie Parsing:**
-
-```php
-// Parse cookies from Cookie header
-if (isset($lower['cookie'])) {
-    $cookies = $this->parseCookieHeader($lower['cookie']);
-}
-
-// Cookie header format: "name1=value1; name2=value2"
-private function parseCookieHeader(string $cookieHeader): array
-{
-    $cookies = [];
-    $cookiePairs = array_map('trim', explode(';', $cookieHeader));
-    
-    foreach ($cookiePairs as $pair) {
-        [$name, $value] = explode('=', $pair, 2);
-        $cookies[$name] = urldecode($value);
+        $this->clearCookie('language');
+        self::assertNull($this->getCookie('language'));
     }
-    
-    return $cookies;
 }
 ```
 
-## Critical Implementation Details
+To test an application that reads this preference, call `$this->visit('/')`
+after setting the cookie and check the translated content with a locator.
 
-### ⚠️ Use 'domain' Parameter, Not 'url'
+## BrowserKit Cookie Jar
 
-**WRONG:**
+When upgrading from 0.12, look for tests that pass a cookie jar to
+`Playwright\Symfony\BrowserKit\PlaywrightClient`. The client copies those
+cookies once. Later changes to that original jar have no effect on the
+browser. Use `$client->getCookieJar()` to read or change the live cookies.
 
-```php
-$context->addCookies([
-    [
-        'name' => 'test',
-        'value' => 'value',
-        'url' => 'http://localhost', // ❌ Won't work
-    ]
-]);
-```
-
-**CORRECT:**
+The kernel client in a `PlaywrightTestCase` also provides a live jar.
+This example assumes the base URL is `http://localhost`.
 
 ```php
-$context->addCookies([
-    [
-        'name' => 'test',
-        'value' => 'value',
-        'domain' => 'localhost', // ✅ Works
-    ]
-]);
-```
-
-**Why:** While Playwright's documentation mentions both parameters, in practice only `domain` reliably works for cookie
-persistence.
-
-### Domain Extraction
-
-Extract domain from URL using `parse_url()`:
-
-```php
-$domain = parse_url('http://localhost:8080/path', PHP_URL_HOST);
-// Result: 'localhost'
-```
-
-### Browser Auto-Start
-
-Both `getContext()` and `getPage()` auto-start the browser:
-
-```php
-$browser = BrowserRegistry::fromEnvironment();
-$context = $browser->getContext(); // Browser starts automatically
-```
-
-## Common Patterns
-
-### Setting a Cookie Before Navigation
-
-```php
-$this->setCookie('session_id', 'abc123');
-$this->visit('/protected-page');
-// Cookie is sent with the request
-```
-
-### Authentication Flow
-
-```php
-// Set auth cookie
-$this->setCookie('AUTH', base64_encode('user:pass'));
-
-// Visit protected page
-$this->visit('/admin');
-
-// Verify access
-$this->assertPageContains('Welcome Admin');
-
-// Clear auth
-$this->clearCookie('AUTH');
-```
-
-### Testing Cookie Persistence
-
-```php
-// Set cookie
-$this->setCookie('notice', '1');
-
-// Visit page that reads cookies
-$this->visit('/cookie-echo');
-
-// Verify cookie was received
-$this->assertPageContains('"notice":"1"');
-
-// Verify we can read it back
-self::assertSame('1', $this->getCookie('notice'));
-```
-
-## Troubleshooting
-
-### Cookies Not Appearing in Request
-
-**Symptoms:**
-
-- `$request->cookies->all()` returns empty array
-- Controller doesn't see expected cookies
-
-**Causes & Solutions:**
-
-1. **Browser not started**
-    - Solution: Call `getContext()` or `getPage()` (auto-starts)
-
-2. **Using 'url' instead of 'domain'**
-    - Solution: Use `domain` parameter in cookie array
-
-3. **Domain mismatch**
-    - Cookie domain: `localhost`
-    - Request host: `127.0.0.1`
-    - Solution: Ensure domain matches or use wildcard
-
-4. **Path mismatch**
-    - Cookie path: `/admin`
-    - Request path: `/`
-    - Solution: Set cookie path to `/` or match request path
-
-### Cookies Persisting Between Tests
-
-**Symptoms:**
-
-- Test B sees cookies from Test A
-- Unexpected authentication state
-
-**Solution:**
-
-```php
-protected function tearDown(): void
-{
-    $this->clearCookies(); // Clear all cookies
-    parent::tearDown();
-}
-```
-
-### Cookie Not Sent with Request
-
-**Check:**
-
-1. Cookie domain matches request host
-2. Cookie path matches request path
-3. Cookie isn't expired
-4. Secure flag matches protocol (HTTPS/HTTP)
-
-**Debug:**
-
-```php
-// Check what cookies browser has
-$cookies = static::getPlaywrightClient()->context()->cookies();
-foreach ($cookies as $cookie) {
-    dump($cookie);
-}
-```
-
-## Testing Cookies
-
-### Unit Test Example
-
-```php
-public function testCookieCanBeSetAndRetrieved(): void
-{
-    static::getPlaywrightClient()->setCookie('test', 'value');
-    
-    $cookies = static::getPlaywrightClient()->context()->cookies();
-    
-    $this->assertCount(1, $cookies);
-    $this->assertSame('test', $cookies[0]['name']);
-    $this->assertSame('value', $cookies[0]['value']);
-}
-```
-
-### E2E Test Example
-
-```php
-public function testCookieAuthenticationFlow(): void
-{
-    // Set auth cookie
-    $this->setCookie('AUTH', 'admin-token');
-    
-    // Visit protected page
-    $this->visit('/admin/dashboard');
-    
-    // Should be authenticated
-    $this->assertPageContains('Admin Dashboard');
-    $this->assertPageNotContains('Login Required');
-    
-    // Logout clears cookie
-    $this->clearCookie('AUTH');
-    
-    // Should be logged out
-    $this->visit('/admin/dashboard');
-    $this->assertPageContains('Login Required');
-}
-```
-
-## API Reference
-
-### PlaywrightTestCase Methods
-
-All cookie methods are available in test classes extending `PlaywrightTestCase`:
-
-```php
-// Set a cookie
-$this->setCookie(string $name, string $value, array $options = []);
-
-// Get a cookie value
-$value = $this->getCookie(string $name, ?string $url = null): ?string;
-
-// Clear specific cookie
-$this->clearCookie(string $name, ?string $domain = null, string $path = '/');
-
-// Clear all cookies
-$this->clearCookies();
-```
-
-### Playwright Browser Context Methods
-
-Direct access via `static::getPlaywrightClient()->context()`:
-
-```php
-// Add cookies
-$context->addCookies(array $cookies);
-
-// Get cookies
-$cookies = $context->cookies(?array $urls = null);
-
-// Delete all cookies with the given name (across domain and path variants)
-$context->deleteCookie(string $name);
-
-// Clear all
-$context->clearCookies();
-```
-
-### BrowserKit Cookie Jar
-
-`getCookieJar()` returns a jar backed by the browser context, so it reflects what the browser holds, including cookies
-set by javascript, and writing to it reaches the browser:
-
-```php
+use Playwright\Symfony\Test\PlaywrightTestCase;
 use Symfony\Component\BrowserKit\Cookie;
 
-$jar = $client->getCookieJar();
+final class NoticeCookieTest extends PlaywrightTestCase
+{
+    public function testReadingTheBrowserCookie(): void
+    {
+        $client = static::getPlaywrightClient();
+        $jar = $client->getCookieJar();
+        $jar->set(new Cookie('notice', '1', domain: 'localhost'));
 
-$jar->set(new Cookie('notice', '1', domain: 'localhost'));
-$jar->get('notice');
-$jar->expire('notice'); // removes root-path variants across domains
-$jar->clear();
+        self::assertSame('1', $this->getCookie('notice'));
+
+        $this->clearCookie('notice');
+        self::assertNull($jar->get('notice', '/', 'localhost'));
+    }
+}
 ```
 
-A cookie set without a domain uses the current page's host. Before the first navigation it uses the kernel client's base URL host or the standalone client's BrowserKit host.
+The jar reflects changes from browser responses and JavaScript too.
+`$cookie->getValue()` returns the decoded value. Use `getRawValue()` for
+the encoded form. Calling `restart()` clears browser cookies.
 
-## Best Practices
+If you omit the domain when setting a cookie through the jar, the client
+uses the current page's host. Before the first visit it uses the host of the
+kernel client's base URL or the standalone client's BrowserKit host.
+Pass a domain to `$jar->expire('notice', '/', 'localhost')` to remove only
+the cookie on that host. Without a domain, `$jar->expire('notice')`
+removes root-path cookies with that name across domains.
 
-1. ✅ **Always use domain parameter** instead of url
-2. ✅ **Clear cookies in tearDown()** for test isolation
-3. ✅ **Set cookies before navigation** to ensure they're sent
-4. ✅ **Use helper methods** (`setCookie()`, `getCookie()`) instead of direct browser context access
-5. ✅ **Test in isolation** first, then with full suite
-6. ✅ **Match domain exactly** - `localhost` ≠ `127.0.0.1`
+## Choose the scope
 
----
+| Goal | Method on `PlaywrightTestCase` |
+| --- | --- |
+| Set a cookie for the base host and root path | `$this->setCookie('language', 'fr')` |
+| Limit a cookie to one path | `$this->setCookie('section', 'news', ['path' => '/news'])` |
+| Read cookies as seen by a specific URL | `$this->getCookie('section', 'http://localhost/news')` |
+| Clear the matching name, domain and path | `$this->clearCookie('section', 'localhost', '/news')` |
+| Clear the current client's cookies | `$this->clearCookies()` |
 
-## See Also
+`setCookie()` supplies the base URL's host and a default path of `/`.
+Override `domain` and `path` as needed. Other options include `expires`
+(a Unix timestamp), `secure`, `httpOnly` and `sameSite`. For lower-level
+control, obtain the context from `static::getPlaywrightClient()->context()`
+and use [Playwright's cookie options](https://playwright.dev/docs/api/class-browsercontext#browser-context-add-cookies).
 
-- [Helper & Assertion Reference](helpers.md) - Cookie helper methods on `PlaywrightTestCase`
-- [Playwright Cookie API](https://playwright.dev/docs/api/class-browsercontext#browser-context-add-cookies) - Upstream
-  documentation
+## If a cookie is missing
+
+- Check the URL passed to `getCookie()`. It defaults to the base URL.
+  A cookie scoped to `/news` will not match a request to `/`.
+- Check the host. A cookie set for `localhost` does not apply to `127.0.0.1`.
+- Check the expiration, secure flag and same-site policy. JavaScript cannot
+  read an HTTP-only cookie, even when the browser sends it.
+- Read from the same client that received the cookie. Two test clients use
+  isolated contexts even when they share the browser process.
+
+See the [test helpers](helpers.md) for client creation and navigation.

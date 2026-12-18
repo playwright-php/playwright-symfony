@@ -10,32 +10,33 @@ Before 1.0, breaking changes are released in minor versions.
 ### Added
 
 - Override `PlaywrightTestCase::browserContextOptions()` to set the locale, time zone, viewport, or other Playwright options for each isolated test context (#79).
-- `PlaywrightKernelClient::enableUploadBuffering()` preserves file contents in intercepted same-origin `fetch()` and asynchronous `XMLHttpRequest` uploads (#97).
-- In the `test` environment, `RequestJournal` adds an `X-Playwright-Symfony-Request` header to each recorded main response, including in `WebTestCase`. `PlaywrightTestCase` now supports `replaceService()`.
-- Retrieve browser contexts directly from the container with `playwright.browser` or `playwright.browser.<name>`.
-- Add auto-waiting `$this->expect()` assertions to `PlaywrightTestCase`, with PHPUnit assertion counting and tracing.
-- Reuse the same browser for every test class of a PHP process in `PlaywrightTestCase`, and reset the contexts after each test. The browser stops on PHP shutdown. Disable with `PLAYWRIGHT_REUSE_BROWSER=false` to get one browser per test class (#68).
-- Relaunch a browser that crashed: `BrowserRegistry::createSession()` starts a new browser once when the current one fails to open a context while no session is open (#68).
-- `visit()` accepts an absolute URL, so a test can start on any of the `intercepted_hosts`. A URL on another host throws an `InvalidArgumentException` (#72).
-- Configure remote browser connections with the per-browser `ws_endpoint` option or the `PLAYWRIGHT_WS_ENDPOINT` / `PW_WS_ENDPOINT` environment variables (#69).
-- Add the `test_browser` option: the name of a `browsers` entry that `PlaywrightTestCase` launches, with the `PLAYWRIGHT_*` environment variables on top. Without it, the test case reads the environment variables only, as before. `BrowserRegistry::fromConfig()` and an optional `PlaywrightConfig` constructor argument carry the configuration (#77).
+
+## [0.13.0] - 2026-12-18
+
+### Added
+
+- Preserve file contents in intercepted same-origin `fetch()` and asynchronous `XMLHttpRequest` uploads with `PlaywrightKernelClient::enableUploadBuffering()` (#97).
+- Select a configured browser for `PlaywrightTestCase` with `test_browser` and retrieve named contexts from `playwright.browser.<name>` (#87, #90).
+- Connect to a remote browser with `ws_endpoint`, `PLAYWRIGHT_WS_ENDPOINT` or `PW_WS_ENDPOINT` (#69).
+- Pass an absolute URL on an intercepted host to `visit()` (#72).
+- Match a browser response to a kernel request with `RequestJournal` and replace a test service with `PlaywrightTestCase::replaceService()` (#91).
+- Use `$this->expect()` for Playwright assertions with PHPUnit assertion counts and tracing (#66).
 
 ### Changed
 
-- Require Playwright PHP 1.6 or newer.
-- `assertSelectorVisible()` and `assertSelectorHidden()` now retry until the locator reaches the expected state.
-- Symfony selector, text, count, title, input, checkbox and form assertions now retry against the browser document for up to 5 seconds, configurable through `getDomAssertionTimeout()`.
-- `getCookieJar()` now returns a jar backed by the browser context, so it reads the cookies the browser actually holds and writing to it reaches the browser. The internal `CookieJarSync`, which copied cookies into a separate jar at a few fixed points, is gone (#52).
-- **BC break:** a `CookieJar` passed to `PlaywrightClient` now seeds the browser context. `getCookieJar()` returns the live jar, and further changes to the supplied jar do not affect the client (#52).
+- The bundle now requires Playwright PHP `^1.6` (#66).
+- **BC break.** A supplied `CookieJar` seeds the browser context. Use the live jar returned by `getCookieJar()` for subsequent reads and writes (#52).
+- Test classes reuse a browser within the PHP process and start each test with fresh contexts. Set `PLAYWRIGHT_REUSE_BROWSER=false` for one browser per class (#68).
+- Symfony DOM assertions retry for up to five seconds by default. Override `getDomAssertionTimeout()` to change the timeout (#66).
+- In `test`, the journal adds an `X-Playwright-Symfony-Request` header to recorded main responses, including those from `WebTestCase` (#91).
 
 ### Fixed
 
-- Serve a matching asset with the default Symfony AssetMapper even if another asset has a missing import, regardless of iteration order (#78, #98).
-- `restart()` clears the cookies of the browser context (#52).
-- Cookies read from the jar return their decoded value from `getValue()`, as BrowserKit does; `getRawValue()` keeps the encoded form (#52).
-- Multipart parsing keeps the trailing newlines of file and field values (#71).
-- `PlaywrightTestCase` can apply the `playwright.browsers` configuration, through `test_browser`; a class whose kernel names another test browser gets its own browser instead of reusing the running one (#77).
-- With `test_browser`, `PlaywrightTestCase` keeps a screenshot in `screenshot_dir` and the trace in `tracing.dir` of a failed test, and records videos in `videos_dir`; a passing test keeps no screenshot and drops its trace (#80).
+- With `test_browser`, configured screenshots and traces are kept on failure and videos use the configured directory (#87).
+- The registry retries once if a browser fails to open a context and no session is active (#68).
+- `restart()` clears browser cookies. BrowserKit's `getValue()` returns the decoded value and `getRawValue()` preserves the encoded value (#52).
+- Multipart fields and files retain trailing newlines (#73).
+- Symfony's default AssetMapper can serve a matching asset even when another asset has a broken import, regardless of iteration order (#88, #98).
 
 ## [0.12.0] - 2026-11-06
 
@@ -61,7 +62,7 @@ Before 1.0, breaking changes are released in minor versions.
 
 - Preserve query strings when converting browser requests into Symfony requests (#56).
 
-## v0.10.0 
+## [0.10.0] - 2026-08-22
 
 ### Added
 
@@ -105,3 +106,9 @@ Before 1.0, breaking changes are released in minor versions.
 - Checking a radio group selected the first input rather than the one matching the value (#12).
 - `base_url` no longer requires `PLAYWRIGHT_BASE_URL` to be set (#9).
 - Container compilation failed when the bundle was disabled (#8).
+
+## [0.9.0] - 2026-02-25
+
+### Added
+
+- Run browser tests through the Symfony kernel with `PlaywrightTestCase` and serve application assets during tests.
