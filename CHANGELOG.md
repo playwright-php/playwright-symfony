@@ -7,6 +7,10 @@ Before 1.0, breaking changes are released in minor versions.
 
 ## [Unreleased]
 
+### Added
+
+- Override `PlaywrightTestCase::browserContextOptions()` to set the locale, time zone, viewport, or other Playwright options for each isolated test context (#79).
+
 ## [0.13.0] - 2026-12-18
 
 ### Added

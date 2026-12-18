@@ -101,6 +101,21 @@ Defines named browser configurations.
 
 These options require `playwright-php/playwright:^1.6`.
 
+### Browser context options in tests
+
+Override `browserContextOptions()` on a `PlaywrightTestCase` to configure each isolated context that the class creates. Playwright applies these options before opening the page, including when using a remote browser.
+
+```php
+protected static function browserContextOptions(): array
+{
+    return [
+        'locale' => 'nb-NO',
+        'timezoneId' => 'Europe/Oslo',
+        'viewport' => ['width' => 810, 'height' => 605],
+    ];
+}
+```
+
 ### `assets`
 
 **Type**: `array`

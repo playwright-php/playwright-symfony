@@ -333,7 +333,15 @@ class BrowserRegistry implements BrowserSessionInterface
      */
     public function createSession(): BrowserSessionInterface
     {
-        $session = new BrowserSession($this->newContext());
+        return $this->createSessionWithOptions([]);
+    }
+
+    /**
+     * @param array<string, mixed> $options Playwright options for this context only
+     */
+    public function createSessionWithOptions(array $options): BrowserSessionInterface
+    {
+        $session = new BrowserSession($this->newContext(array_replace($this->contextOptions(), $options)));
         $this->sessions[spl_object_id($session)] = $session;
 
         return $session;
@@ -344,14 +352,16 @@ class BrowserRegistry implements BrowserSessionInterface
      *
      * The browser is only replaced while no session is open, so a failure never closes
      * sessions that are still in use.
+     *
+     * @param array<string, mixed> $options
      */
-    private function newContext(): BrowserContextInterface
+    private function newContext(array $options): BrowserContextInterface
     {
         $replaceable = null !== $this->browser && [] === $this->sessions;
         $this->browser ??= $this->launchBrowser();
 
         try {
-            return $this->browser->newContext($this->contextOptions());
+            return $this->browser->newContext($options);
         } catch (PlaywrightExceptionInterface|\ErrorException $failure) {
             // ErrorException: the base package raises a PHP warning before its own exception,
             // and an error handler that throws, such as the one of a Symfony debug kernel,
@@ -367,7 +377,7 @@ class BrowserRegistry implements BrowserSessionInterface
         $this->stop();
         $this->browser = $this->launchBrowser();
 
-        return $this->browser->newContext($this->contextOptions());
+        return $this->browser->newContext($options);
     }
 
     /**
