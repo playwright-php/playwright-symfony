@@ -96,7 +96,7 @@ final class CookieJar extends BrowserKitCookieJar
         }
 
         // Playwright PHP forwards a flat filter object to the browser.
-        ($this->context)()?->clearCookies($filters); // @phpstan-ignore argument.type
+        ($this->context)()?->clearCookies($filters);
     }
 
     public function clear(): void
