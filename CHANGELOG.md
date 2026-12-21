@@ -7,6 +7,10 @@ Before 1.0, breaking changes are released in minor versions.
 
 ## [Unreleased]
 
+### Fixed
+
+- A compiled mapped asset gets the content type of its public path, not of its source file: Sass compiled to CSS is served as `text/css` instead of `text/x-scss`.
+
 ## [0.13.0] - 2026-12-18
 
 ### Added

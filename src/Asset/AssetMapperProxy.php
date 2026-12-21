@@ -257,16 +257,13 @@ final class AssetMapperProxy implements AssetLocatorInterface
         return null;
     }
 
-    private function guessContentType(?string $sourcePath, string $fallbackPath): string
+    private function guessContentType(?string $sourcePath, string $publicPath): string
     {
-        $extension = null;
+        // a compiled asset has a different extension than its source (app.scss is served as app-<digest>.css)
+        $extension = pathinfo($publicPath, PATHINFO_EXTENSION);
 
-        if (null !== $sourcePath) {
+        if (!$extension && null !== $sourcePath) {
             $extension = pathinfo($sourcePath, PATHINFO_EXTENSION);
-        }
-
-        if (!$extension) {
-            $extension = pathinfo($fallbackPath, PATHINFO_EXTENSION);
         }
 
         return $this->resolveMimeType($extension);
