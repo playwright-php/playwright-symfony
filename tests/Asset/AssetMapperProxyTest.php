@@ -262,6 +262,31 @@ final class AssetMapperProxyTest extends TestCase
         $this->assertSame('text/css', $result->getContentType());
     }
 
+    public function testCompiledAssetUsesTheContentTypeOfItsPublicPath(): void
+    {
+        $asset = (object) [
+            'publicPath' => '/assets/styles/app-a1b2c3.css',
+            'sourcePath' => '/assets/styles/app.scss',
+            'content' => 'body { color: blue; }',
+        ];
+        $mapper = new class($asset) {
+            public function __construct(private $asset)
+            {
+            }
+
+            public function getAssetFromPublicPath($path)
+            {
+                return $this->asset;
+            }
+        };
+
+        $proxy = new AssetMapperProxy($mapper);
+        $result = $proxy->locate('/assets/styles/app-a1b2c3.css');
+
+        $this->assertNotNull($result);
+        $this->assertSame('text/css', $result->getContentType());
+    }
+
     #[DataProvider('typeScriptExtensions')]
     public function testTypeScriptAssetsUseJavaScriptContentType(string $extension): void
     {
