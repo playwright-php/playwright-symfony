@@ -188,10 +188,21 @@ abstract class PlaywrightTestCase extends WebTestCase
     protected static function createPlaywrightClient(): PlaywrightKernelClient
     {
         $browser = self::getSharedBrowser();
-        $session = $browser->createSession();
+        $options = static::browserContextOptions();
+        $session = [] === $options ? $browser->createSession() : $browser->createSessionWithOptions($options);
         self::startArtifacts($session);
 
         return self::createKernelClient($session);
+    }
+
+    /**
+     * Options passed to Playwright when creating each isolated context of this test class.
+     *
+     * @return array<string, mixed>
+     */
+    protected static function browserContextOptions(): array
+    {
+        return [];
     }
 
     /**
