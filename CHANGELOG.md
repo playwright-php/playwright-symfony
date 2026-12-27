@@ -7,6 +7,14 @@ Before 1.0, breaking changes are released in minor versions.
 
 ## [Unreleased]
 
+### Changed
+
+- **BC break.** `request()` on the kernel client throws a `LogicException` for a method other than GET, files, a body or custom server parameters, which it used to ignore (#94).
+
+### Fixed
+
+- `request()` on the kernel client keeps the host and the parameters it is given, instead of navigating to the path on `base_url` (#94).
+
 ## [0.13.0] - 2026-12-18
 
 ### Added

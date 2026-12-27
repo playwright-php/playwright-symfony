@@ -718,23 +718,26 @@ class PlaywrightKernelClient extends AbstractBrowser
      */
     protected function doRequest(object $request): BrowserKitResponse
     {
-        $uri = $request->getUri();
-        if (!str_starts_with($uri, 'http')) {
-            $uri = $this->getBaseUrl().$uri;
+        // BrowserKit sets these itself: the host and scheme are part of the URI, and the browser sends its own headers
+        $server = array_diff_key($request->getServer(), ['HTTP_HOST' => true, 'HTTPS' => true, 'HTTP_REFERER' => true]);
+
+        if (
+            'GET' !== strtoupper($request->getMethod())
+            || [] !== $request->getFiles()
+            || '' !== (string) $request->getContent()
+            || ['HTTP_USER_AGENT' => 'Symfony BrowserKit'] !== $server
+        ) {
+            throw new \LogicException(sprintf('Cannot send the %s request to "%s": a browser only navigates with a GET, without files, a body or custom server parameters. Use Symfony\'s KernelBrowser, or a form or fetch() in the page.', $request->getMethod(), $request->getUri()));
         }
 
-        $url = parse_url($uri);
-        $path = ($url['path'] ?? '/').(isset($url['query']) ? '?'.$url['query'] : '');
+        // a navigation that only changes the fragment sends no request
+        $url = explode('#', $request->getUri(), 2)[0];
 
-        if ('GET' === $request->getMethod() && empty($request->getParameters())) {
-            $this->visit($path);
-        } else {
-            // For POST or requests with parameters, we should ideally use a synthetic form
-            // but for now, we'll just visit the path to trigger the interception.
-            // If it's a POST, we might need a more complex implementation similar to
-            // the other PlaywrightClient.
-            $this->visit($path);
+        if ([] !== $parameters = $request->getParameters()) {
+            $url .= (str_contains($url, '?') ? '&' : '?').http_build_query($parameters, '', '&');
         }
+
+        $this->visit($url);
 
         $response = $this->lastSymfonyResponse;
         if (null === $response) {
@@ -754,6 +757,21 @@ class PlaywrightKernelClient extends AbstractBrowser
         }
 
         return $browserResponse;
+    }
+
+    /**
+     * Resolves a relative URI against base_url until a first request gives BrowserKit a URI to resolve it against.
+     */
+    protected function getAbsoluteUri(string $uri): string
+    {
+        if ($this->history->isEmpty() && !preg_match('{^https?://}i', $uri)) {
+            // a path is prefixed with base_url, as visit() does
+            return str_starts_with($uri, '/') && !str_starts_with($uri, '//')
+                ? $this->getBaseUrl().$uri
+                : UriResolver::resolve($uri, $this->getBaseUrl());
+        }
+
+        return parent::getAbsoluteUri($uri);
     }
 
     private function selectDocument(PageInterface $page, ?ResponseInterface $response): void
